@@ -20,6 +20,8 @@ export interface PendingHost {
 	scriptUrl(scriptId: string): string | undefined;
 	findScriptUrl(shown: string): string | null;
 	resolveToRuntime(file: string, line: number, column?: number): ResolvedLocation | null;
+	/** Tells observers the breakpoint set changed */
+	notifyBreakpointsChanged(): void;
 }
 
 interface JustBound {
@@ -168,6 +170,7 @@ export class PendingBreakpoints {
 				this.host.refs.bind(entry.ref, r.breakpointId);
 				this.justBound.push({ breakpointId: r.breakpointId, location: r.location, behavior });
 				this.log.info("breakpoint.rebound", { file: scriptUrl, line });
+				this.host.notifyBreakpointsChanged();
 			} catch (err) {
 				// JSC refuses the spot an entry breakpoint holds; bound once that is released
 				this.log.debug("breakpoint.rebind.failed", {

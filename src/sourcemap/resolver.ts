@@ -10,7 +10,10 @@ import { fromShortPath } from "../formatter/path.ts";
 import { prettyPrint } from "./pretty.ts";
 
 export interface OriginalPosition {
+	/** As the map names it, often relative to the script ("../src/app.ts") */
 	source: string;
+	/** The source resolved against the script's location: a path or URL in full */
+	resolvedSource: string;
 	line: number;
 	column: number;
 	name: string | null;
@@ -292,8 +295,10 @@ export class SourceMapResolver {
 
 		if (result.source == null) return null;
 
+		const index = entry.sources.indexOf(result.source);
 		return {
 			source: result.source,
+			resolvedSource: entry.resolvedSources[index] ?? result.source,
 			line: result.line ?? line,
 			column: result.column ?? column,
 			name: result.name,
