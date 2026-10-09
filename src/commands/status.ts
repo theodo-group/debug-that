@@ -29,6 +29,9 @@ defineCommand({
 			if (data.pauseInfo) {
 				console.log(`  Paused: ${data.pauseInfo.reason} at ${formatLocation(data.pauseInfo)}`);
 			}
+			if (data.ideConnected) {
+				console.log("  IDE: connected (its user sees and drives this session too)");
+			}
 
 			if (data.lastException) {
 				const desc = data.lastException.description ?? data.lastException.text;

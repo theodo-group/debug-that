@@ -28,3 +28,8 @@ export function ensureSocketDir(): void {
 		mkdirSync(dir, { recursive: true, mode: 0o700 });
 	}
 }
+
+/** Unix socket on which the daemon speaks DAP to IDE frontends (VS Code). */
+export function getDapSocketPath(session: string): string {
+	return join(getSocketDir(), `${session}.dap.sock`);
+}

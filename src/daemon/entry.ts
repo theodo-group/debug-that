@@ -1,3 +1,5 @@
+import { describeCommand } from "../bridge/activity.ts";
+import { DapBridge } from "../bridge/server.ts";
 import { createLogger } from "../logger/index.ts";
 import {
 	type DaemonRequest,
@@ -42,13 +44,47 @@ logger.info("daemon.start", { pid: process.pid, session, timeout });
 // Session is created lazily on launch/attach. Null until then.
 let activeSession: Session | null = null;
 
-// The idle timeout only applies while nothing is being debugged: a paused or
-// running target must not lose its debugger because the user took a while.
+// The idle timeout only applies while nothing is being debugged and no IDE
+// is connected: a target or an IDE must not lose its debugger because the
+// user took a while.
 const server = new DaemonServer(session, {
 	idleTimeout: timeout,
 	logger,
-	keepAlive: () => activeSession !== null && activeSession.getStatus().state !== "idle",
+	keepAlive: () =>
+		(activeSession !== null && activeSession.getStatus().state !== "idle") || bridge.ideConnected,
+	// The bridge's socket would keep the process alive with the session name gone
+	onIdle: () => {
+		bridge.stop();
+		void Promise.resolve(activeSession?.stop()).finally(() => process.exit(0));
+	},
 });
+
+// The same session over DAP, for an IDE: the human there and the agent here drive one target
+const bridge = new DapBridge(
+	{
+		name: session,
+		current: () => activeSession,
+		launch: (command, { runtime }) =>
+			oneStartAtATime(async () => {
+				const fresh = await freshSession(runtime, IDE_BUSY);
+				await fresh.launch(command, { brk: true });
+				return fresh;
+			}),
+		attach: (target, { runtime }) =>
+			oneStartAtATime(async () => {
+				const fresh = await freshSession(runtime, IDE_BUSY);
+				await fresh.attach(target);
+				return fresh;
+			}),
+		stop: async () => {
+			await activeSession?.stop();
+		},
+	},
+	rootLogger.child("bridge"),
+);
+
+/** What an IDE that asks to launch is told when the agent's program runs already */
+const IDE_BUSY = "attach to the program the agent is debugging, or dbg stop it first";
 
 // Config accumulated before launch (e.g. remaps set before DAP launch).
 // Flushed into the session on launch/attach, then cleared.
@@ -84,6 +120,17 @@ function afterWait(state: StateSnapshot, waitMs: number | undefined): StateSnaps
  * target ended (or never started, after a failed attach) is replaced, one
  * still debugging something is not.
  */
+/**
+ * Launches and attaches run one after the other, the CLI's and an IDE's: a
+ * session still starting looks idle, and a second start would replace it.
+ */
+let starting: Promise<unknown> = Promise.resolve();
+function oneStartAtATime<T>(start: () => Promise<T>): Promise<T> {
+	const run = starting.then(start, start);
+	starting = run.catch(() => {});
+	return run;
+}
+
 async function freshSession(runtime: string | undefined, orElse: string): Promise<Session> {
 	if (activeSession) {
 		if (activeSession.getStatus().state !== "idle") {
@@ -94,6 +141,7 @@ async function freshSession(runtime: string | undefined, orElse: string): Promis
 	activeSession = createSession(session, runtime, { logger: rootLogger });
 	activeSession.applyPendingConfig(pendingConfig);
 	resetConfig();
+	bridge.sessionCreated(activeSession);
 	return activeSession;
 }
 
@@ -104,30 +152,37 @@ function resetConfig() {
 
 server.onRequest(async (req: DaemonRequest): Promise<DaemonResponse> => {
 	// A command sees the source maps as they are on disk now, not at the last one
-	if (activeSession) await activeSession.refreshSourceMaps();
+	if (activeSession && req.cmd !== "status") await activeSession.refreshSourceMaps();
+	const activity = describeCommand(req);
+	if (activity) bridge.activity(activity);
 	switch (req.cmd) {
 		case "ping":
 			return { ok: true, data: "pong" };
 
 		case "launch": {
 			const { command, brk = true, port, runtime } = req.args;
-			const fresh = await freshSession(runtime, "dbg stop, then launch again");
-			const result = await fresh.launch(command, { brk, port });
+			const result = await oneStartAtATime(async () => {
+				const fresh = await freshSession(runtime, "dbg stop, then launch again");
+				return fresh.launch(command, { brk, port });
+			});
 			return { ok: true, data: result };
 		}
 
 		case "attach": {
 			const { target, runtime } = req.args;
-			const fresh = await freshSession(runtime, "dbg stop, then attach again");
-			const result = await fresh.attach(target);
+			const result = await oneStartAtATime(async () => {
+				const fresh = await freshSession(runtime, "dbg stop, then attach again");
+				return fresh.attach(target);
+			});
 			return { ok: true, data: result };
 		}
 
 		case "status": {
+			const ide = { dapSocket: bridge.path, ideConnected: bridge.ideConnected };
 			if (!activeSession) {
-				return { ok: true, data: { session, state: "idle", uptime: 0, scriptCount: 0 } };
+				return { ok: true, data: { session, state: "idle", uptime: 0, scriptCount: 0, ...ide } };
 			}
-			return { ok: true, data: activeSession.getStatus() };
+			return { ok: true, data: { ...activeSession.getStatus(), ...ide } };
 		}
 
 		case "state": {
@@ -488,6 +543,7 @@ server.onRequest(async (req: DaemonRequest): Promise<DaemonResponse> => {
 				activeSession = null;
 			}
 			// Free the session name now; exit once this reply has been written.
+			bridge.stop();
 			server.release({ closeConnections: false });
 			setTimeout(() => process.exit(0), 50);
 			return { ok: true, data: "stopped" };
@@ -496,3 +552,4 @@ server.onRequest(async (req: DaemonRequest): Promise<DaemonResponse> => {
 });
 
 await server.start();
+bridge.start();

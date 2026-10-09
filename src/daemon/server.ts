@@ -24,6 +24,7 @@ export class DaemonServer {
 	private idleTimeout: number;
 	private idleTimer: ReturnType<typeof setTimeout> | null = null;
 	private keepAlive: (() => boolean) | undefined;
+	private onIdle: (() => void) | undefined;
 	private handler: RequestHandler | null = null;
 	private listener: ReturnType<typeof Bun.listen> | null = null;
 	private socketPath: string;
@@ -37,11 +38,14 @@ export class DaemonServer {
 			logger: Logger<"daemon">;
 			/** While this returns true the idle timer re-arms instead of stopping the daemon */
 			keepAlive?: () => boolean;
+			/** Runs once the idle timeout released the session name: ends the daemon */
+			onIdle?: () => void;
 		},
 	) {
 		this.session = session;
 		this.idleTimeout = options.idleTimeout;
 		this.keepAlive = options.keepAlive;
+		this.onIdle = options.onIdle;
 		this.socketPath = getSocketPath(session);
 		this.lockPath = getLockPath(session);
 		this.logger = options.logger;
@@ -81,7 +85,6 @@ export class DaemonServer {
 			socket: {
 				open(socket) {
 					socket.data = { buffer: "", pendingWrite: null, pendingOffset: 0 };
-					server.resetIdleTimer();
 				},
 				data(socket, data) {
 					socket.data.buffer += data.toString();
@@ -178,6 +181,8 @@ export class DaemonServer {
 			return;
 		}
 		const request: DaemonRequest = parsed.data;
+		// Asking how the session is (an editor watching it) is not using it
+		if (request.cmd !== "status") this.resetIdleTimer();
 
 		if (!this.handler) {
 			this.logger.error("socket.no-handler", { message: "No request handler registered" });
@@ -210,6 +215,7 @@ export class DaemonServer {
 				}
 				this.logger.info("daemon.idle", { timeoutSec: this.idleTimeout });
 				this.stop();
+				this.onIdle?.();
 			}, this.idleTimeout * 1000);
 		}
 	}

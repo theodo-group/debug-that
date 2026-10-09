@@ -124,4 +124,8 @@ export interface SessionStatus {
 	uptime: number;
 	scriptCount: number;
 	lastException?: { text: string; description?: string };
+	/** Unix socket path where the daemon serves DAP for IDE frontends (VS Code). */
+	dapSocket?: string;
+	/** Whether an IDE frontend is currently connected to the DAP socket. */
+	ideConnected?: boolean;
 }

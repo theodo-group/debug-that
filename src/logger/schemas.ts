@@ -29,6 +29,13 @@ type DapMessages = {
 	event: { event: string; body?: unknown };
 };
 
+/** The DAP bridge: what a connected IDE asked, and what it was told. */
+type BridgeMessages = {
+	request: { command: string; seq: number; args?: unknown };
+	response: { command: string; seq: number; success: boolean; message?: string };
+	event: { event: string; body?: unknown };
+};
+
 /** Session lifecycle events. */
 type SessionMessages = {
 	"child.spawn": { pid: number; command?: string[] };
@@ -58,6 +65,7 @@ export type LogSchemas = {
 	dap: DapMessages;
 	session: SessionMessages;
 	daemon: OpenMessages;
+	bridge: BridgeMessages;
 	hcr: HcrMessages;
 	cli: OpenMessages;
 };
