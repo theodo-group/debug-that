@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { z } from "zod";
 import { defineCommand } from "../cli/command.ts";
 import { getAdapterInstaller, listAdapterNames } from "../dap/adapters/index.ts";
-import { getManagedAdaptersDir } from "../dap/session.ts";
+import { getManagedAdaptersDir } from "../dap/adapters-dir.ts";
 
 defineCommand({
 	name: "install",

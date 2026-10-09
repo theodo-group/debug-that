@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, realpathSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
+import { getManagedAdaptersDir } from "../adapters-dir.ts";
 import { SpawnAdapterConnector } from "../connector.ts";
-import { getManagedAdaptersDir } from "../session.ts";
 import type { DapConnectPlan, DapRuntimeConfig, UserLaunchInput } from "./types.ts";
 
 /**

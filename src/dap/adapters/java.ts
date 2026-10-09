@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { $ } from "bun";
-import { getManagedAdaptersDir } from "../session.ts";
+import { getManagedAdaptersDir } from "../adapters-dir.ts";
 import type { AdapterInstaller } from "./types.ts";
 
 /** Git commit of microsoft/java-debug that includes suspendAllThreads support. */

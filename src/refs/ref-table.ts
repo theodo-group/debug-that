@@ -132,29 +132,26 @@ export class RefTable {
 
 	// ── Typed add methods ─────────────────────────────────────────
 
-	addBreakpoint(remoteId: string, meta: BreakpointMeta): string {
-		const ref = this.nextRef("BP");
+	/** `ref` restores one taken out earlier (a disabled breakpoint), so it keeps its name */
+	addBreakpoint(remoteId: string, meta: BreakpointMeta, ref = this.nextRef("BP")): string {
 		const entry: BoundBreakpointEntry = { ref, type: "BP", remoteId, meta };
 		this.entries.set(ref, entry);
 		return ref;
 	}
 
-	addPendingBreakpoint(meta: BreakpointMeta): string {
-		const ref = this.nextRef("BP");
+	addPendingBreakpoint(meta: BreakpointMeta, ref = this.nextRef("BP")): string {
 		const entry: PendingBreakpointEntry = { ref, type: "BP", pending: true, meta };
 		this.entries.set(ref, entry);
 		return ref;
 	}
 
-	addLogpoint(remoteId: string, meta: LogpointMeta): string {
-		const ref = this.nextRef("LP");
+	addLogpoint(remoteId: string, meta: LogpointMeta, ref = this.nextRef("LP")): string {
 		const entry: BoundLogpointEntry = { ref, type: "LP", remoteId, meta };
 		this.entries.set(ref, entry);
 		return ref;
 	}
 
-	addPendingLogpoint(meta: LogpointMeta): string {
-		const ref = this.nextRef("LP");
+	addPendingLogpoint(meta: LogpointMeta, ref = this.nextRef("LP")): string {
 		const entry: PendingLogpointEntry = { ref, type: "LP", pending: true, meta };
 		this.entries.set(ref, entry);
 		return ref;

@@ -427,9 +427,20 @@ function sameRef(a: SourceRef, b: SourceRef): boolean {
 	return a.map === b.map && a.sourceIndex === b.sourceIndex;
 }
 
-/** The same file named with more or less of its directory path: "app.ts" is "src/app.ts", not "webapp.ts" */
-function sameFile(a: string | undefined, b: string): boolean {
-	return a !== undefined && (a === b || endsWithPath(a, b) || endsWithPath(b, a));
+/**
+ * A map's source and a path given for it, naming the same file with more or
+ * less of its directory path: "app.ts" is "src/app.ts", not "webapp.ts". Bun
+ * names a file from its cwd as if from the root ("/src/app.js"), which the
+ * full path ends with.
+ */
+function sameFile(source: string | undefined, path: string): boolean {
+	return (
+		source !== undefined &&
+		(source === path ||
+			endsWithPath(source, path) ||
+			endsWithPath(path, source) ||
+			(source.startsWith("/") && path.endsWith(source)))
+	);
 }
 
 function endsWithPath(whole: string, tail: string): boolean {

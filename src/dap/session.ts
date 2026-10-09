@@ -20,12 +20,6 @@ import { DapClient } from "./client.ts";
 import { type CanonicalRuntime, getRuntimeConfig, resolveRuntime } from "./runtimes/index.ts";
 import type { DapConnectPlan, DapRuntimeConfig } from "./runtimes/types.ts";
 
-/** Directory where managed adapter binaries are stored. */
-export function getManagedAdaptersDir(): string {
-	const home = process.env.HOME ?? process.env.USERPROFILE ?? "/tmp";
-	return join(home, ".debug-that", "adapters");
-}
-
 interface DapBreakpointBase {
 	ref: string;
 	condition?: string;

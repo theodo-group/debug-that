@@ -130,6 +130,9 @@ export async function removeBreakpoint(session: CdpSession, ref: string): Promis
 		throw new Error("No active debug session");
 	}
 
+	// A disabled one is bound to nothing: forgetting it removes it
+	if (session.disabledBreakpoints.delete(ref)) return;
+
 	const entry = session.refs.resolve(ref);
 	if (!entry) {
 		throw new UserError(`Unknown ref: ${ref}`, STALE_REF);
@@ -157,6 +160,7 @@ export async function removeAllBreakpoints(session: CdpSession): Promise<void> {
 	for (const entry of session.refs.listBreakpoints({ pending: true })) {
 		session.refs.remove(entry.ref);
 	}
+	session.disabledBreakpoints.clear();
 	await session.pending.guard();
 }
 
@@ -276,9 +280,9 @@ async function reEnableBreakpoint(
 	// If the breakpoint was pending when disabled, restore as pending
 	if (entry.wasPending) {
 		if (entry.type === "BP") {
-			session.refs.addPendingBreakpoint(entry.meta);
+			session.refs.addPendingBreakpoint(entry.meta, ref);
 		} else {
-			session.refs.addPendingLogpoint(entry.meta);
+			session.refs.addPendingLogpoint(entry.meta, ref);
 		}
 		session.disabledBreakpoints.delete(ref);
 		await session.pending.guard();
@@ -288,8 +292,8 @@ async function reEnableBreakpoint(
 	const meta = entry.meta;
 	if (meta.kind === "function") {
 		const id = await session.functionBreakpoints.rebind(meta);
-		if (entry.type === "BP") session.refs.addBreakpoint(id, entry.meta);
-		else session.refs.addLogpoint(id, entry.meta);
+		if (entry.type === "BP") session.refs.addBreakpoint(id, entry.meta, ref);
+		else session.refs.addLogpoint(id, entry.meta, ref);
 		session.disabledBreakpoints.delete(ref);
 		return;
 	}
@@ -299,11 +303,11 @@ async function reEnableBreakpoint(
 		{ line: meta.line, ...behaviorOf(entry) },
 	);
 
-	// Re-create the ref entry in the ref table
+	// Re-create the ref entry in the ref table, under the ref it had
 	if (entry.type === "BP") {
-		session.refs.addBreakpoint(r.breakpointId, entry.meta);
+		session.refs.addBreakpoint(r.breakpointId, entry.meta, ref);
 	} else {
-		session.refs.addLogpoint(r.breakpointId, entry.meta);
+		session.refs.addLogpoint(r.breakpointId, entry.meta, ref);
 	}
 
 	session.disabledBreakpoints.delete(ref);

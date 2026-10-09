@@ -56,6 +56,8 @@ export interface FunctionBreakpointHost {
 	readonly dialect: InspectorDialect;
 	readonly refs: RefTable;
 	readonly runtime: RuntimeName | "unknown";
+	/** The frames of the current pause; none while running */
+	readonly pausedCallFrames: ReadonlyArray<{ callFrameId: string }>;
 }
 
 export class FunctionBreakpoints {
@@ -254,7 +256,17 @@ export class FunctionBreakpoints {
 
 		const cdp = this.session.cdp;
 		if (!cdp) throw new Error("No active debug session");
-		const r: Evaluated = await cdp.send("Runtime.evaluate", { expression: target });
+		// Paused, the target may be in the code's own scope (a module's functions)
+		const callFrameId = this.session.pausedCallFrames[0]?.callFrameId;
+		const inFrame: Evaluated | null = callFrameId
+			? await cdp
+					.send("Debugger.evaluateOnCallFrame", { callFrameId, expression: target })
+					.catch(() => null)
+			: null;
+		const r: Evaluated =
+			inFrame && !threw(inFrame) && inFrame.result.type === "function"
+				? inFrame
+				: await cdp.send("Runtime.evaluate", { expression: target });
 		if (threw(r) || r.result.type === "undefined") {
 			throw new UserError(`${target} is not defined`, `${this.whenUndefined(target)}`);
 		}
