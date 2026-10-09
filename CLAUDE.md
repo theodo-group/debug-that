@@ -21,7 +21,14 @@ src/
     base-session.ts # BaseSession abstract class (shared state, refs, console)
     types.ts      # Shared types (PauseInfo, StateSnapshot, ConsoleMessage, etc.)
     factory.ts    # createSession() + isDapRuntime()
+    events.ts     # SessionEvents: paused/resumed/ended/started/breakpointsChanged/console
   daemon/       # Background daemon process, Unix socket server
+  bridge/       # The daemon's session over DAP for IDEs (<session>.dap.sock)
+    server.ts     # DapBridge: socket, one IDE at a time, waiting for a session
+    connection.ts # IdeConnection: DAP requests -> Session, Session events -> DAP events
+    breakpoints.ts # BreakpointSync: one breakpoint set between IDE and session
+    inspection.ts # PauseView: frames/scopes/variables in the IDE's own RefTable
+    wire.ts       # DAP framing over a Bun socket
   cdp/          # Chrome DevTools Protocol (Node.js / Bun)
     session.ts    # CdpSession (extends BaseSession)
     session-*.ts  # CDP method modules (breakpoints, execution, inspection, etc.)
@@ -41,7 +48,10 @@ src/
 tests/
   unit/         # Unit tests
   integration/  # Integration tests (node/, bun/, lldb/, shared/)
+    ide-bridge*.ts # Agent (dbg CLI) + IDE (DAP) scenarios, run per runtime
+  ide-harness.ts # Agent and TestIde drivers for the bridge scenarios
   fixtures/     # Test fixture scripts
+vscode-extension/ # VS Code extension (own package.json): connects VS Code to the bridge
 ```
 
 ## Commands
@@ -52,6 +62,7 @@ tests/
 - `bun run lint` — lint with biome
 - `bun run format` — format with biome
 - `bun run typecheck` — type check source files
+- `cd vscode-extension && bun run test` — extension scenarios in a real VS Code (`bun run package` builds the .vsix)
 
 ## Guidelines
 - Use Bun APIs over Node.js equivalents (WebSocket, Bun.serve, Bun.$, etc.)
@@ -65,3 +76,4 @@ tests/
 - Use `formatTimestamp()` from `src/formatter/timestamp.ts` for time display
 - Import timeout/limit values from `src/constants.ts` — do not hardcode magic numbers
 - Adding a command: create `src/commands/<name>.ts`, register in `src/main.ts`, handle in `src/daemon/entry.ts`, add to help in `src/cli/parser.ts`
+- Session state changes an IDE should see go through `session.events` (pauses once the stack is readable, breakpoint changes via `notifyBreakpointsChanged()`); inspection for an IDE passes its own `refs` (`RefScope`) so the agent's @refs stay valid

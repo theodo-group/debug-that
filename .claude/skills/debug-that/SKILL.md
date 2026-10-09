@@ -176,6 +176,13 @@ dbg stack                   # full call stack
 ### TypeScript source map support
 dbg automatically resolves `.ts` paths via source maps. Set breakpoints using `.ts` paths, see `.ts` source in output. Use `--generated` to see compiled `.js` if needed.
 
+### Debugging alongside a human (VS Code)
+A human can join your session from VS Code (the debug-that extension); `dbg status` then shows `IDE: connected`.
+- Their breakpoints are in `dbg break-ls`, and yours show in their editor: leave theirs alone unless they agree
+- They can step or continue too: run `dbg state` before relying on where the program is
+- Each command you run is echoed in their Debug Console, so they can follow what you check
+- To hand a program over, launch it as usual and tell them the session (`--session NAME`, else "default")
+
 ## Ref System
 
 Every output assigns short refs. Use them everywhere:

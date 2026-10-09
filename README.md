@@ -235,6 +235,27 @@ CLI (stateless)  -->  Unix socket IPC  -->  Daemon (per session)
                           V8/JSC Inspector
 ```
 
-The daemon manages two session types:
+The daemon manages two session types, and serves the one it holds to IDEs over DAP (`src/bridge/`):
 - **DebugSession** (CDP) — for JavaScript runtimes (Node.js, Bun). Uses `RuntimeAdapter` to handle protocol differences between V8 and JSC.
 - **DapSession** (DAP) — for native debuggers (LLDB, etc.). Communicates with a debug adapter over stdin/stdout using the Debug Adapter Protocol.
+
+## VS Code: debug together with your agent
+
+Watch your agent debug, and take over when you want: the
+[debug-that extension for VS Code](vscode-extension/README.md) joins the
+session the agent drives with `dbg`.
+
+```bash
+dbg launch --brk node src/app.js      # the agent starts debugging
+# you: click "Agent: default" in VS Code's status bar
+```
+
+- The agent's breakpoints show in your gutter (conditions and log messages
+  included); yours are in `dbg break-ls`.
+- Your steps show in `dbg state`; the agent's `dbg continue` moves your editor.
+- The agent's commands are echoed in the Debug Console.
+- Start the program from VS Code instead, and the agent joins with `dbg --session <name>`.
+
+Under the hood the daemon also speaks the Debug Adapter Protocol on a socket
+next to its own (`dbg status --json` shows `dapSocket`), so other DAP clients
+can join a session too.
