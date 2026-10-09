@@ -47,10 +47,11 @@ export async function spawnDaemon(
 	// Unref so the parent process can exit
 	proc.unref();
 
-	// Wait for socket file to appear
+	// Wait for the daemon to answer: its socket file can be there a moment
+	// before connections to it are accepted
 	const deadline = Date.now() + SPAWN_TIMEOUT_MS;
 	while (Date.now() < deadline) {
-		if (existsSync(socketPath)) {
+		if (existsSync(socketPath) && (await DaemonClient.isAlive(session))) {
 			return;
 		}
 		await Bun.sleep(SPAWN_POLL_INTERVAL_MS);
