@@ -4,7 +4,7 @@
 
 ### New Features
 
-- **Debug with your agent in VS Code** — the daemon serves its session over the Debug Adapter Protocol on `<session>.dap.sock`, and the new extension in `vscode-extension/` connects VS Code's debugger to it. One session, one program, one set of breakpoints: `dbg break` shows in the editor's gutter with its condition, a breakpoint set in the editor shows in `dbg break-ls`, and a step or continue on either side moves the other. The agent's commands are echoed in the Debug Console. Works on every runtime dbg debugs: Node.js, Bun, Python, LLDB and Java. `dbg status` says when an IDE is connected.
+- **Debug with your agent in VS Code** — the daemon serves its session over the Debug Adapter Protocol on `<session>.dap.sock`, and the new extension in `vscode-extension/` connects VS Code's debugger to it. One session, one program, one set of breakpoints: `dbg break` shows in the editor's gutter with its condition, a breakpoint set in the editor shows in `dbg break-ls`, and a step or continue on either side moves the other. The agent's commands are echoed in the Debug Console. Works on every runtime dbg debugs: Node.js, Bun, Python, LLDB and Java. `dbg status` says when an IDE is connected, and `dbg break-ls` marks the breakpoints the human set `(set in the IDE)` (`owner` in `--json`).
 - **`dbg restart` keeps breakpoints** — breakpoints and logpoints stay under their refs, conditions and disabled state included, and bind as the new run loads their files. A function breakpoint whose function the new run has not defined yet stays, disabled, for `break-toggle`.
 
 ## 0.12.0

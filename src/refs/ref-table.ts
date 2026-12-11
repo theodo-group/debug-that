@@ -28,13 +28,26 @@ export interface FunctionMeta {
 	fnFound?: boolean;
 }
 
-export type BreakpointMeta = (FileMeta | FunctionMeta) & { condition?: string; hitCount?: number };
+/**
+ * Who set a breakpoint, when not the agent through the CLI: the human in an
+ * IDE on the bridge. Kept with the breakpoint, so it holds through a toggle,
+ * a restart, and the IDE's connection coming and going.
+ */
+export type BreakpointOwner = "ide";
 
-export type LogpointMeta = (FileMeta | FunctionMeta) & {
-	template: string;
-	condition?: string;
-	maxEmissions?: number;
-};
+export interface Owned {
+	owner?: BreakpointOwner;
+}
+
+export type BreakpointMeta = (FileMeta | FunctionMeta) &
+	Owned & { condition?: string; hitCount?: number };
+
+export type LogpointMeta = (FileMeta | FunctionMeta) &
+	Owned & {
+		template: string;
+		condition?: string;
+		maxEmissions?: number;
+	};
 
 // ── Entry types ───────────────────────────────────────────────────
 

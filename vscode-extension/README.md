@@ -68,9 +68,10 @@ Start the program yourself and let the agent join with `dbg --session <name>`:
 
 ## Who owns what
 
-- **Breakpoints** are one set. Yours apply while VS Code is attached and leave
-  the session when you detach; the agent's stay in its session, and leave your
-  editor when you detach.
+- **Breakpoints** are one set, and the session records who set each: yours show
+  to the agent as `(set in the IDE)` in `dbg break-ls`. Yours apply while VS Code
+  is attached and leave the session when you detach; the agent's stay in its
+  session, and leave your editor when you detach.
 - **Stopping** an attached session detaches VS Code and leaves the program to
   the agent. Stopping a session VS Code launched ends the program.
 - **The agent stopping** (`dbg stop`) or the program ending ends your debug session.

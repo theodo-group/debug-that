@@ -77,4 +77,4 @@ vscode-extension/ # VS Code extension (own package.json): connects VS Code to th
 - Use `formatTimestamp()` from `src/formatter/timestamp.ts` for time display
 - Import timeout/limit values from `src/constants.ts` — do not hardcode magic numbers
 - Adding a command: create `src/commands/<name>.ts`, register in `src/main.ts`, handle in `src/daemon/entry.ts`, add to help in `src/cli/parser.ts`
-- Session state changes an IDE should see go through `session.events` (pauses once the stack is readable, breakpoint changes via `notifyBreakpointsChanged()`); inspection for an IDE passes its own `refs` (`RefScope`) so the agent's @refs stay valid
+- Session state changes an IDE should see go through `session.events` (pauses once the stack is readable, breakpoint changes via `notifyBreakpointsChanged()`); inspection for an IDE passes its own `refs` (`RefScope`) so the agent's @refs stay valid; who set a breakpoint is the session's to record (`owner`), not an observer's

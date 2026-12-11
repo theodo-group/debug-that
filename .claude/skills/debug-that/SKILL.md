@@ -178,7 +178,7 @@ dbg automatically resolves `.ts` paths via source maps. Set breakpoints using `.
 
 ### Debugging alongside a human (VS Code)
 A human can join your session from VS Code (the debug-that extension); `dbg status` then shows `IDE: connected`.
-- Their breakpoints are in `dbg break-ls`, and yours show in their editor: leave theirs alone unless they agree
+- Their breakpoints are in `dbg break-ls`, marked `(set in the IDE)` (`"owner": "ide"` with `--json`), and yours show in their editor: leave theirs alone unless they agree
 - They can step or continue too: run `dbg state` before relying on where the program is
 - Each command you run is echoed in their Debug Console, so they can follow what you check
 - To hand a program over, launch it as usual and tell them the session (`--session NAME`, else "default")

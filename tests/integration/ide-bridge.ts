@@ -416,7 +416,10 @@ export function describeIdeBridge(runtime: "node" | "bun"): void {
 				// The same breakpoints under the same refs, and none the IDE was told is gone
 				const after = await agent.json<BreakLsItem[]>("break-ls");
 				expect(after.map((bp) => [bp.ref, bp.line])).toEqual(before.map((bp) => [bp.ref, bp.line]));
-				expect(after.map((bp) => bp.line).sort()).toEqual([11, 13]);
+				expect(after.map((bp) => [bp.line, bp.owner]).sort()).toEqual([
+					[11, undefined],
+					[13, "ide"],
+				]);
 				const removed = ide
 					.received<BreakpointBody>("breakpoint")
 					.filter((e) => e.reason === "removed");

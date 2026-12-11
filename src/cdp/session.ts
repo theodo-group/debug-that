@@ -10,7 +10,7 @@ import { fromShortPath } from "../formatter/path.ts";
 import type { RemoteObject } from "../formatter/values.ts";
 import { formatValue } from "../formatter/values.ts";
 import { createLogger, type Logger } from "../logger/index.ts";
-import type { RefTable } from "../refs/ref-table.ts";
+import type { Owned, RefTable } from "../refs/ref-table.ts";
 import { BaseSession, type WaitForStopOptions } from "../session/base-session.ts";
 import type {
 	BreakpointListItem,
@@ -494,7 +494,7 @@ export class CdpSession extends BaseSession {
 	async setBreakpoint(
 		file: string,
 		line: number,
-		options?: { condition?: string; hitCount?: number; urlRegex?: string; column?: number },
+		options?: { condition?: string; hitCount?: number; urlRegex?: string; column?: number } & Owned,
 	): Promise<BreakpointResult> {
 		return this.changingBreakpoints(() => setBreakpointImpl(this, file, line, options));
 	}
@@ -527,7 +527,7 @@ export class CdpSession extends BaseSession {
 		file: string,
 		line: number,
 		template: string,
-		options?: { condition?: string; maxEmissions?: number },
+		options?: { condition?: string; maxEmissions?: number } & Owned,
 	): Promise<BreakpointResult> {
 		return this.changingBreakpoints(() => setLogpointImpl(this, file, line, template, options));
 	}

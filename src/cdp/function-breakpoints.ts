@@ -1,4 +1,4 @@
-import type { BreakpointMeta, LogpointMeta, RefTable } from "../refs/ref-table.ts";
+import type { BreakpointMeta, LogpointMeta, Owned, RefTable } from "../refs/ref-table.ts";
 import type { FunctionBreakpointResult } from "../session/session.ts";
 import { UserError } from "../util/user-error.ts";
 import type { CdpClient } from "./client.ts";
@@ -28,7 +28,7 @@ import { type Evaluated, evaluateValue, threw, thrownText } from "./evaluate.ts"
 const WRAPPER_URL = "dbg://function-breakpoint/";
 const REGISTRY = "globalThis.__dbg_functionBreakpoints";
 
-export interface FunctionBreakpointOptions extends BreakpointBehavior {
+export interface FunctionBreakpointOptions extends BreakpointBehavior, Owned {
 	/** Treat the target as a regex over function names */
 	byName?: boolean;
 }
@@ -88,6 +88,7 @@ export class FunctionBreakpoints {
 			fnPath: isRef(target) ? undefined : target,
 			fnByName: options.byName || undefined,
 			condition: options.condition,
+			owner: options.owner,
 		};
 		const ref =
 			options.log !== undefined

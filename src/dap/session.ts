@@ -7,7 +7,7 @@ import {
 } from "../constants.ts";
 import { ensureSocketDir, getLogPath } from "../daemon/paths.ts";
 import { createLogger, type Logger } from "../logger/index.ts";
-import type { RefTable } from "../refs/ref-table.ts";
+import type { Owned, RefTable } from "../refs/ref-table.ts";
 import { BaseSession, type WaitForStopOptions } from "../session/base-session.ts";
 import type {
 	BreakpointListItem,
@@ -24,7 +24,7 @@ import { DapClient } from "./client.ts";
 import { type CanonicalRuntime, getRuntimeConfig, resolveRuntime } from "./runtimes/index.ts";
 import type { DapConnectPlan, DapRuntimeConfig } from "./runtimes/types.ts";
 
-interface DapBreakpointBase {
+interface DapBreakpointBase extends Owned {
 	ref: string;
 	condition?: string;
 	hitCondition?: string;
@@ -383,7 +383,7 @@ export class DapSession extends BaseSession {
 	async setBreakpoint(
 		file: string,
 		line: number,
-		options?: { condition?: string; hitCount?: number; urlRegex?: string; column?: number },
+		options?: { condition?: string; hitCount?: number; urlRegex?: string; column?: number } & Owned,
 	): Promise<{ ref: string; location: { url: string; line: number; column?: number } }> {
 		this.requireConnected();
 
@@ -397,6 +397,7 @@ export class DapSession extends BaseSession {
 			line,
 			condition: options?.condition,
 			hitCondition: options?.hitCount ? String(options.hitCount) : undefined,
+			owner: options?.owner,
 			verified: false,
 		};
 
@@ -482,6 +483,7 @@ export class DapSession extends BaseSession {
 				line: bp.kind === "file" ? (bp.actualLine ?? bp.line) : 0,
 			};
 			if (bp.kind === "function") item.fn = bp.name;
+			if (bp.owner) item.owner = bp.owner;
 			if (bp.condition) item.condition = bp.condition;
 			const hitCount = bp.hitCondition ? parseInt(bp.hitCondition, 10) : Number.NaN;
 			if (!Number.isNaN(hitCount)) item.hitCount = hitCount;
@@ -495,7 +497,7 @@ export class DapSession extends BaseSession {
 	 */
 	async setFunctionBreakpoint(
 		name: string,
-		options?: { condition?: string; hitCount?: number; log?: string; byName?: boolean },
+		options?: { condition?: string; hitCount?: number; log?: string; byName?: boolean } & Owned,
 	): Promise<{ ref: string }> {
 		this.requireConnected();
 		if (options?.log !== undefined) {
@@ -511,6 +513,7 @@ export class DapSession extends BaseSession {
 			name,
 			condition: options?.condition,
 			hitCondition: options?.hitCount ? String(options.hitCount) : undefined,
+			owner: options?.owner,
 			verified: false,
 		};
 

@@ -93,6 +93,10 @@ export function describeIdeBridgeOnAdapter(program: AdapterProgram): void {
 				});
 				const list = await agent.json<BreakLsItem[]>("break-ls");
 				expect(list.map((bp) => bp.line).sort()).toEqual([program.line, program.nextLine].sort());
+				// The agent can tell whose is whose
+				expect(list.find((bp) => bp.line === program.line)?.owner).toBe("ide");
+				expect(list.find((bp) => bp.line === program.nextLine)?.owner).toBeUndefined();
+				expect(await agent.run("break-ls")).toContain("(set in the IDE)");
 
 				await ide.send("disconnect", {});
 				await ide.closed;

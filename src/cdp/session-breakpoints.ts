@@ -3,6 +3,7 @@ import type {
 	BreakpointMeta,
 	LogpointEntry,
 	LogpointMeta,
+	Owned,
 } from "../refs/ref-table.ts";
 import type { BreakpointListItem, BreakpointResult } from "../session/session.ts";
 import { NO_SUCH_SCRIPT, STALE_REF, UserError } from "../util/user-error.ts";
@@ -21,7 +22,7 @@ export async function setBreakpoint(
 	session: CdpSession,
 	file: string,
 	line: number,
-	options?: { condition?: string; hitCount?: number; urlRegex?: string; column?: number },
+	options?: { condition?: string; hitCount?: number; urlRegex?: string; column?: number } & Owned,
 ): Promise<BreakpointResult> {
 	if (!session.cdp) {
 		throw new Error("No active debug session");
@@ -63,6 +64,7 @@ export async function setBreakpoint(
 		if (options?.column !== undefined) meta.column = options.column;
 		if (options?.condition) meta.condition = options.condition;
 		if (options?.hitCount) meta.hitCount = options.hitCount;
+		if (options?.owner) meta.owner = options.owner;
 
 		const ref = session.refs.addPendingBreakpoint(meta);
 		await session.pending.guard();
@@ -111,6 +113,7 @@ export async function setBreakpoint(
 	if (options?.urlRegex) {
 		meta.urlRegex = options.urlRegex;
 	}
+	if (options?.owner) meta.owner = options.owner;
 
 	const ref = session.refs.addBreakpoint(r.breakpointId, meta);
 
@@ -198,6 +201,7 @@ function listItem(
 			item.originalLine = meta.originalLine;
 		}
 	}
+	if (meta.owner !== undefined) item.owner = meta.owner;
 	if (meta.condition !== undefined) item.condition = meta.condition;
 	if ("hitCount" in meta && meta.hitCount !== undefined) item.hitCount = meta.hitCount;
 	if ("template" in meta && meta.template !== undefined) item.template = meta.template;
@@ -349,7 +353,7 @@ export async function setLogpoint(
 	file: string,
 	line: number,
 	template: string,
-	options?: { condition?: string; maxEmissions?: number },
+	options?: { condition?: string; maxEmissions?: number } & Owned,
 ): Promise<BreakpointResult> {
 	if (!session.cdp) {
 		throw new Error("No active debug session");
@@ -369,6 +373,7 @@ export async function setLogpoint(
 		const meta: LogpointMeta = { kind: "file", url: file, line, template };
 		if (options?.condition) meta.condition = options.condition;
 		if (options?.maxEmissions) meta.maxEmissions = options.maxEmissions;
+		if (options?.owner) meta.owner = options.owner;
 
 		const ref = session.refs.addPendingLogpoint(meta);
 		await session.pending.guard();
@@ -399,6 +404,7 @@ export async function setLogpoint(
 	if (options?.maxEmissions) {
 		meta.maxEmissions = options.maxEmissions;
 	}
+	if (options?.owner) meta.owner = options.owner;
 
 	const ref = session.refs.addLogpoint(r.breakpointId, meta);
 	return { ref, location: { url: sourceUrl, line: sourceLine } };

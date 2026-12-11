@@ -40,26 +40,34 @@ class FakeSession {
 	async setBreakpoint(
 		file: string,
 		line: number,
-		options: { condition?: string; hitCount?: number } = {},
+		options: { condition?: string; hitCount?: number; owner?: "ide" } = {},
 	) {
 		this.refuseTaken(file, line);
 		const ref = this.agentBreak(file, line, {
 			condition: options.condition,
 			hitCount: options.hitCount,
+			owner: options.owner,
 		});
 		return { ref, location: { url: file, line } };
 	}
 
-	async setLogpoint(file: string, line: number, template: string) {
+	async setLogpoint(file: string, line: number, template: string, options: { owner?: "ide" } = {}) {
 		this.refuseTaken(file, line);
 		const ref = `LP#${this.next++}`;
-		this.items.push({ ref, type: "LP", url: file, line, template });
+		this.items.push({ ref, type: "LP", url: file, line, template, owner: options.owner });
 		return { ref, location: { url: file, line } };
 	}
 
-	async setFunctionBreakpoint(name: string) {
+	async setFunctionBreakpoint(name: string, options: { owner?: "ide" } = {}) {
 		const ref = `BP#${this.next++}`;
-		this.items.push({ ref, type: "BP", url: `fn:${name}`, line: 0, fn: name });
+		this.items.push({
+			ref,
+			type: "BP",
+			url: `fn:${name}`,
+			line: 0,
+			fn: name,
+			owner: options.owner,
+		});
 		return { ref };
 	}
 
@@ -344,6 +352,35 @@ describe("BreakpointSync: the session's life", () => {
 		await bridge.setFunctionBreakpoints({ breakpoints: [{ name: "total" }] });
 		session.agentBreak(FILE, 13);
 		await settle();
+		await bridge.release();
+		expect(session.items.map((i) => i.line)).toEqual([13]);
+	});
+
+	test("what the IDE sets is the IDE's in the session's own record", async () => {
+		const { bridge, session, settle } = setup(true);
+		await bridge.goLive();
+		await bridge.setSourceBreakpoints(request(FILE, [{ line: 11 }, { line: 12, logMessage: "x" }]));
+		await bridge.setFunctionBreakpoints({ breakpoints: [{ name: "total" }] });
+		session.agentBreak(FILE, 13);
+		await settle();
+		// One the agent set and the editor then lists too stays the agent's
+		await bridge.setSourceBreakpoints(
+			request(FILE, [{ line: 11 }, { line: 12, logMessage: "x" }, { line: 13 }]),
+		);
+		expect(session.items.map((i) => [i.fn ?? i.line, i.owner])).toEqual([
+			[11, "ide"],
+			[12, "ide"],
+			["total", "ide"],
+			[13, undefined],
+		]);
+	});
+
+	test("an IDE that leaves takes what an earlier IDE left behind too", async () => {
+		const { bridge, session } = setup(true);
+		// Set by a connection that never got to release it (a crash)
+		session.agentBreak(FILE, 11, { owner: "ide" });
+		session.agentBreak(FILE, 13);
+		await bridge.goLive();
 		await bridge.release();
 		expect(session.items.map((i) => i.line)).toEqual([13]);
 	});

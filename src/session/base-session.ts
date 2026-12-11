@@ -1,5 +1,5 @@
 import { BUFFER_TRIM_BATCH, MAX_BUFFERED_MESSAGES } from "../constants.ts";
-import { RefTable } from "../refs/ref-table.ts";
+import { type Owned, RefTable } from "../refs/ref-table.ts";
 import { SessionEvents } from "./events.ts";
 import type {
 	BreakableLocation,
@@ -179,7 +179,7 @@ export abstract class BaseSession implements Session {
 	abstract setBreakpoint(
 		file: string,
 		line: number,
-		options?: { condition?: string; hitCount?: number; urlRegex?: string; column?: number },
+		options?: { condition?: string; hitCount?: number; urlRegex?: string; column?: number } & Owned,
 	): Promise<BreakpointResult>;
 	abstract removeBreakpoint(ref: string): Promise<void>;
 	abstract removeAllBreakpoints(): Promise<void>;
@@ -194,7 +194,7 @@ export abstract class BaseSession implements Session {
 		file: string,
 		line: number,
 		template: string,
-		options?: { condition?: string; maxEmissions?: number },
+		options?: { condition?: string; maxEmissions?: number } & Owned,
 	): Promise<BreakpointResult>;
 	abstract setExceptionPause(mode: ExceptionPauseMode): Promise<void>;
 

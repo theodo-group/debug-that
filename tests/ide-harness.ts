@@ -265,6 +265,7 @@ export interface BreakLsItem {
 	condition?: string;
 	template?: string;
 	disabled?: boolean;
+	owner?: "ide";
 }
 
 /**

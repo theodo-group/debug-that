@@ -18,8 +18,6 @@ import {
 
 interface Tracked {
 	ref: string;
-	/** Who set it: the IDE's user, or the agent (or anyone else) through the session */
-	origin: "ide" | "agent";
 	/** The IDE holds it: leaving it out of a later request means removing it */
 	acknowledged: boolean;
 	shown: ShownBreakpoint;
@@ -37,7 +35,8 @@ export interface BreakpointSyncOptions {
 /**
  * Keeps one set of breakpoints between the IDE and the session: the IDE's
  * per-file requests become session breakpoints, and the session's own (the
- * agent's) become IDE breakpoints. Every change goes through one queue, so a
+ * agent's) become IDE breakpoints. Who set which is the session's to know
+ * (`owner`); this only tracks what the IDE was told and what it holds. Every change goes through one queue, so a
  * request never sees half of another.
  *
  * A breakpoint the IDE leaves out of a request is removed only once the IDE
@@ -96,12 +95,13 @@ export class BreakpointSync {
 	/** The IDE leaves: its breakpoints leave the session with it */
 	release(): Promise<void> {
 		return this.enqueue(async () => {
+			// By the session's own record of who set what, not by what this connection saw
 			const session = this.session();
-			for (const tracked of this.tracked.values()) {
-				if (tracked.origin !== "ide" || !session) continue;
-				await session.removeBreakpoint(tracked.ref).catch((err) => {
+			for (const item of session?.listBreakpoints() ?? []) {
+				if (item.owner !== "ide") continue;
+				await session?.removeBreakpoint(item.ref).catch((err) => {
 					this.options.log.debug("breakpoint.release.failed", {
-						ref: tracked.ref,
+						ref: item.ref,
 						error: String(err),
 					});
 				});
@@ -221,7 +221,7 @@ export class BreakpointSync {
 			same[0] ??
 			free.find((item) => {
 				const tracked = this.tracked.get(item.ref);
-				return tracked?.origin === "agent" && !tracked.acknowledged && tracked.lines.has(want.line);
+				return tracked && !tracked.acknowledged && tracked.lines.has(want.line);
 			})
 		);
 	}
@@ -253,7 +253,7 @@ export class BreakpointSync {
 			await session.toggleBreakpoint(item.ref);
 			current = session.listBreakpoints().find((bp) => bp.ref === item.ref) ?? item;
 		}
-		const tracked = this.track(session, current, "agent");
+		const tracked = this.track(session, current);
 		tracked.acknowledged = true;
 		if (line !== undefined) tracked.lines.add(line);
 		if (logMessage) tracked.shown.logMessage = logMessage;
@@ -271,11 +271,13 @@ export class BreakpointSync {
 			const result = want.logMessage
 				? await session.setLogpoint(path, want.line, logMessageToTemplate(want.logMessage), {
 						condition,
+						owner: "ide",
 					})
 				: await session.setBreakpoint(path, want.line, {
 						condition,
 						hitCount: hitCountOf(want.hitCondition),
 						column: want.column,
+						owner: "ide",
 					});
 			const shown: ShownBreakpoint = {
 				id,
@@ -291,7 +293,6 @@ export class BreakpointSync {
 			if (result.pending) shown.message = PENDING_MESSAGE;
 			this.tracked.set(result.ref, {
 				ref: result.ref,
-				origin: "ide",
 				acknowledged: true,
 				shown,
 				lines: new Set([want.line, result.location.line]),
@@ -320,7 +321,7 @@ export class BreakpointSync {
 		}
 		try {
 			const condition = want.condition?.trim() || undefined;
-			const options = { condition, hitCount: hitCountOf(want.hitCondition) };
+			const options = { condition, hitCount: hitCountOf(want.hitCondition), owner: "ide" as const };
 			const set = session.setFunctionBreakpoint.bind(session);
 			// The IDE gives a function's name, which the session reaches as a path
 			// from the global scope; a function in a module's scope, by name only
@@ -341,7 +342,6 @@ export class BreakpointSync {
 			if (note) shown.message = note;
 			this.tracked.set(ref, {
 				ref,
-				origin: "ide",
 				acknowledged: true,
 				shown,
 				lines: new Set(),
@@ -363,7 +363,7 @@ export class BreakpointSync {
 				const shown = this.shownOf(session, item, 0);
 				if (!shown) continue; // Not where the IDE can show it (a non-file URL)
 				seen.add(item.ref);
-				const added = this.track(session, item, "agent");
+				const added = this.track(session, item);
 				this.announce("new", added.shown);
 				continue;
 			}
@@ -406,7 +406,7 @@ export class BreakpointSync {
 	}
 
 	/** The entry for a session breakpoint, made on first sight */
-	private track(session: Session, item: BreakpointListItem, origin: Tracked["origin"]): Tracked {
+	private track(session: Session, item: BreakpointListItem): Tracked {
 		const existing = this.tracked.get(item.ref);
 		if (existing) return existing;
 		const id = this.nextId++;
@@ -417,7 +417,6 @@ export class BreakpointSync {
 		};
 		const tracked: Tracked = {
 			ref: item.ref,
-			origin,
 			// A plain client holds what it is told of (a breakpoint in a file); the
 			// extension says so by asking for it
 			acknowledged: !this.options.extension && item.fn === undefined && shown.path !== undefined,

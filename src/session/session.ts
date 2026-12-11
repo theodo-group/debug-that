@@ -1,4 +1,4 @@
-import type { RefTable } from "../refs/ref-table.ts";
+import type { BreakpointOwner, Owned, RefTable } from "../refs/ref-table.ts";
 import type { WaitForStopOptions } from "./base-session.ts";
 import type { SessionEvents } from "./events.ts";
 import type {
@@ -76,6 +76,8 @@ export interface BreakpointListItem {
 	fn?: string;
 	/** How the breakpoint is held, when that matters to the user */
 	note?: string;
+	/** Set by the human in an IDE; absent on the agent's own */
+	owner?: BreakpointOwner;
 }
 
 export interface SourceOptions {
@@ -263,7 +265,7 @@ export interface Session {
 			hitCount?: number;
 			urlRegex?: string;
 			column?: number;
-		},
+		} & Owned,
 	): Promise<BreakpointResult>;
 	removeBreakpoint(ref: string): Promise<void>;
 	removeAllBreakpoints(): Promise<void>;
@@ -278,7 +280,7 @@ export interface Session {
 		file: string,
 		line: number,
 		template: string,
-		options?: { condition?: string; maxEmissions?: number },
+		options?: { condition?: string; maxEmissions?: number } & Owned,
 	): Promise<BreakpointResult>;
 	setExceptionPause(mode: ExceptionPauseMode): Promise<void>;
 
@@ -348,7 +350,7 @@ export interface Session {
 	setExitPause?(enabled: boolean): Promise<void>;
 	setFunctionBreakpoint?(
 		name: string,
-		options?: { condition?: string; hitCount?: number; log?: string; byName?: boolean },
+		options?: { condition?: string; hitCount?: number; log?: string; byName?: boolean } & Owned,
 	): Promise<FunctionBreakpointResult>;
 	getModules?(filter?: string): Promise<ModuleEntry[]>;
 
