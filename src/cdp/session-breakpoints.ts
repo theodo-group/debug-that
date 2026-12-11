@@ -71,15 +71,19 @@ export async function setBreakpoint(
 		return { ref, location: { url: file, line, column: meta.column }, pending: true };
 	}
 
-	const r = await session.dialect.setBreakpoint(
-		breakpointTarget(session, { scriptId: resolved?.runtime.scriptId, url, urlRegex }),
-		{
-			line: actualLine,
-			column: actualColumn,
-			condition: options?.condition,
-			hitCount: options?.hitCount,
-		},
-	);
+	const r = await session.dialect
+		.setBreakpoint(
+			breakpointTarget(session, { scriptId: resolved?.runtime.scriptId, url, urlRegex }),
+			{
+				line: actualLine,
+				column: actualColumn,
+				condition: options?.condition,
+				hitCount: options?.hitCount,
+			},
+		)
+		.catch((err) => {
+			throw occupied(session, err, file, line);
+		});
 
 	const loc = r.location;
 	if (!url) url = session.findScriptUrl(actualFile);
@@ -281,15 +285,17 @@ async function reEnableBreakpoint(
 ): Promise<void> {
 	if (!session.cdp) return;
 
-	// If the breakpoint was pending when disabled, restore as pending
-	if (entry.wasPending) {
+	// A file breakpoint comes back as one that waits for its file, and binds
+	// at once when the file is loaded: on the line its source map gives, as
+	// when it was set. (What the entry shows is the source's file and line.)
+	if (entry.wasPending || (entry.meta.kind === "file" && !entry.meta.urlRegex)) {
 		if (entry.type === "BP") {
 			session.refs.addPendingBreakpoint(entry.meta, ref);
 		} else {
 			session.refs.addPendingLogpoint(entry.meta, ref);
 		}
 		session.disabledBreakpoints.delete(ref);
-		await session.pending.guard();
+		await session.pending.bindLoaded();
 		return;
 	}
 
@@ -388,10 +394,16 @@ export async function setLogpoint(
 				resolved.runtime.column,
 			)
 		: undefined;
-	const r = await session.dialect.setBreakpoint(
-		breakpointTarget(session, { scriptId: resolved?.runtime.scriptId, url }),
-		{ line: actualLine, column, condition: options?.condition, log: template },
-	);
+	const r = await session.dialect
+		.setBreakpoint(breakpointTarget(session, { scriptId: resolved?.runtime.scriptId, url }), {
+			line: actualLine,
+			column,
+			condition: options?.condition,
+			log: template,
+		})
+		.catch((err) => {
+			throw occupied(session, err, file, line);
+		});
 
 	const loc = r.location;
 	const sourceUrl = resolved?.source.file ?? url ?? file;
@@ -531,6 +543,26 @@ export async function breakableColumnFrom(
  * Picks how a breakpoint binds from what the caller knows. A loaded script wins
  * (V8 then binds by its url, JSC by its id); an explicit pattern wins over both.
  */
+/**
+ * The engines take one breakpoint per spot. Refused a second, says which one
+ * holds the spot (the agent's own, or one set in the IDE) and how to change it.
+ */
+function occupied(session: CdpSession, err: unknown, file: string, line: number): unknown {
+	if (!(err instanceof Error) || !/already exists/i.test(err.message)) return err;
+	const script = session.findScriptUrl(file);
+	const holder = session
+		.listBreakpoints()
+		.find((bp) => bp.line === line && session.findScriptUrl(bp.url) === script);
+	if (!holder) {
+		return new UserError("A breakpoint is already on that spot", "dbg break-ls to see which");
+	}
+	const whose = holder.owner === "ide" ? ", set in the IDE" : "";
+	return new UserError(
+		`${holder.ref} is already at ${file}:${line}${whose}`,
+		`dbg break-rm ${holder.ref}, then set it again to change it`,
+	);
+}
+
 function breakpointTarget(
 	session: CdpSession,
 	known: { scriptId?: string; url?: string | null; urlRegex?: string },

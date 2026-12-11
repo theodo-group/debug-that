@@ -19,6 +19,7 @@ export interface PendingHost {
 	/** The URL of a loaded script */
 	scriptUrl(scriptId: string): string | undefined;
 	findScriptUrl(shown: string): string | null;
+	findScriptIdByUrl(url: string): string | undefined;
 	resolveToRuntime(file: string, line: number, column?: number): ResolvedLocation | null;
 	/** Tells observers the breakpoint set changed */
 	notifyBreakpointsChanged(): void;
@@ -106,6 +107,28 @@ export class PendingBreakpoints {
 		if (!url) return;
 		this.logSourceMap(scriptId, url);
 		await this.rebindFor(scriptId, url);
+	}
+
+	/**
+	 * Binds the waiting breakpoints whose file is loaded already, the way they
+	 * bind as a file loads: on the line and column its source map gives. One
+	 * that was switched off comes back this way.
+	 */
+	async bindLoaded(): Promise<void> {
+		const before = this.justBound.length;
+		const urls = new Set<string>();
+		for (const entry of this.host.refs.listBreakpoints({ pending: true })) {
+			if (!waitsForFile(entry.meta)) continue;
+			const url = this.host.findScriptUrl(entry.meta.url);
+			if (url) urls.add(url);
+		}
+		for (const url of urls) {
+			const scriptId = this.host.findScriptIdByUrl(url);
+			if (scriptId) await this.rebindFor(scriptId, url);
+		}
+		// Not bound at an entry pause: the engine evaluates these itself
+		this.justBound.length = before;
+		await this.guard();
 	}
 
 	/** Whether a pause is one a guard caused, rather than one to report. */

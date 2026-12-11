@@ -873,19 +873,28 @@ export class CdpSession extends BaseSession {
 	 * for: binds them, then goes on. Stays paused when one of them sits right
 	 * here, reported as the breakpoint hit it is, or when a step or pause is
 	 * under way: the engine ended that in this pause.
+	 *
+	 * Never stays in V8's pause before a script, though: the engine takes no
+	 * step from it. It goes on from that one, and stops again on the same
+	 * statement in a pause it does step from: on the breakpoint just bound
+	 * there, or because the step or pause under way is asked again.
 	 */
 	private async settleEntryPause(
 		p: Protocol.Debugger.PausedEvent,
 		hitBreakpoints: string[],
 	): Promise<void> {
+		const beforeScript = p.reason === "instrumentation";
 		let reported = false;
 		try {
 			const hits = await this.pending.bindAtEntryPause(p, hitBreakpoints);
-			if (hits.length > 0) {
+			const underWay = this.stopRequested === "step" || this.stopRequested === "pause";
+			if (beforeScript) {
+				if (hits.length === 0 && underWay) await this.cdp?.send("Debugger.pause");
+			} else if (hits.length > 0) {
 				this.reportPause(p, { reason: "breakpoint", hitBreakpoints: hits });
 				reported = true;
-			} else if (this.stopRequested === "step" || this.stopRequested === "pause") {
-				this.reportPause(p, { reason: this.stopRequested });
+			} else if (underWay) {
+				this.reportPause(p, { reason: this.stopRequested ?? "step" });
 				reported = true;
 			}
 		} finally {

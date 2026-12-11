@@ -55,6 +55,52 @@ export function restartScenarios(runtime: "node" | "bun"): void {
 				await consoleShows(session, ["c is 2"]);
 			}));
 
+		// Bun's entry pause is on that statement already; V8's is before it, and it
+		// reaches the statement in a pause before the script that takes no step
+		test.if(runtime === "node")(
+			"stepping goes on from a breakpoint on the program's first statement",
+			() =>
+				paused("first", async (session) => {
+					await session.setBreakpoint(FIXTURE, 9);
+					await session.restart();
+					await session.continue();
+					expect(session.getStack()[0]?.line).toBe(9);
+					await session.step("over");
+					expect(session.getStack()[0]?.line).toBe(10);
+				}),
+		);
+
+		test("a step from the entry of the next run can be followed by another", () =>
+			paused("entry-step", async (session) => {
+				await session.setBreakpoint(FIXTURE, 13);
+				await session.restart();
+				await session.step("over");
+				const first = session.getStack()[0]?.line;
+				await session.step("over");
+				expect(session.getStack()[0]?.line).not.toBe(first);
+				await session.continue();
+				expect(session.getStack()[0]?.line).toBe(13);
+			}));
+
+		test("a breakpoint switched off and on again still stops the program", () =>
+			paused("reenabled", async (session) => {
+				const bp = await session.setBreakpoint(FIXTURE, 11);
+				await session.toggleBreakpoint(bp.ref);
+				await session.toggleBreakpoint(bp.ref);
+				expect(session.listBreakpoints().map((b) => [b.ref, b.line, b.disabled ?? false])).toEqual([
+					[bp.ref, 11, false],
+				]);
+				await session.continue();
+				expect(session.getStack()[0]?.line).toBe(11);
+
+				// Across a restart too: switched off in one run, on in the next
+				await session.toggleBreakpoint(bp.ref);
+				await session.restart();
+				await session.toggleBreakpoint(bp.ref);
+				await session.continue();
+				expect(session.getStack()[0]?.line).toBe(11);
+			}));
+
 		test("observers see it resume and pause again, never end", () =>
 			paused("events", async (session) => {
 				const seen: SessionEventName[] = [];
