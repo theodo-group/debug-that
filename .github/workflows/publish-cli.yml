@@ -1,0 +1,47 @@
+name: Publish CLI
+
+# Publishes debug-that to npm from a tag `v<version>` that matches the
+# version in package.json:
+#
+#   git tag v0.13.0 && git push origin v0.13.0
+#
+# npm takes this workflow's own identity, no token: the package trusts this
+# repository and this file's name (npmjs.com → debug-that → Settings →
+# Trusted Publisher). Renaming the file breaks that.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+  # To prove to npm which repository and workflow is publishing
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      # Trusted publishing came with npm 11.5.1
+      - run: npm install -g npm@latest
+      - run: bun install --frozen-lockfile
+
+      - name: Check the tag names the package's version
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $version in package.json"
+            exit 1
+          fi
+
+      - run: bun run lint
+      - run: bun run typecheck
+      - run: bun test tests/unit/
+      - run: bun run build
+      - run: npm publish
