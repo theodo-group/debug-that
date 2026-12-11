@@ -2,7 +2,7 @@ import { basename } from "node:path";
 import type { DebugProtocol } from "@vscode/debugprotocol";
 import { RefTable } from "../refs/ref-table.ts";
 import type { PropEntry, Session, StackFrameEntry } from "../session/session.ts";
-import { localPath } from "./translate.ts";
+import { type EditorPaths, localPath } from "./translate.ts";
 
 type Handle =
 	| { kind: "scope"; ref: string; frameRef: string }
@@ -26,7 +26,10 @@ export class PauseView {
 	private sourceUrls = new Map<number, string>();
 	private sourceRefs = new Map<string, number>();
 
-	constructor(private readonly session: () => Session | null) {}
+	constructor(
+		private readonly session: () => Session | null,
+		private readonly paths: () => EditorPaths,
+	) {}
 
 	/** The pause ended, or another began: every id handed out is void */
 	reset(): void {
@@ -155,8 +158,11 @@ export class PauseView {
 	/** A file the IDE can open: on disk by path, else read through the session by number */
 	sourceOf(urlOrPath: string): DebugProtocol.Source | undefined {
 		if (!urlOrPath) return undefined;
-		const path = localPath(urlOrPath);
-		if (path) return { name: basename(path), path };
+		const local = localPath(urlOrPath);
+		if (local) {
+			const path = this.paths().toEditor(local);
+			return { name: basename(path), path };
+		}
 		let id = this.sourceRefs.get(urlOrPath);
 		if (id === undefined) {
 			id = this.sourceRefs.size + 1;

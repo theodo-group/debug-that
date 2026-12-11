@@ -15,6 +15,12 @@ export interface SessionEventMap {
 	ended: { exitCode?: number };
 	/** A breakpoint or logpoint was added, removed, toggled or bound; listBreakpoints() has the set */
 	breakpointsChanged: undefined;
+	/**
+	 * How the program's code is shown changed under a pause that stands: a
+	 * source map was paired, debug symbols were loaded. The stack reads
+	 * differently now.
+	 */
+	sourcesChanged: undefined;
 	/** Output the target printed */
 	console: ConsoleMessage;
 	/** An exception the target threw */

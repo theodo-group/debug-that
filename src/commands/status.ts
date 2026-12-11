@@ -3,6 +3,7 @@ import { defineCommand } from "../cli/command.ts";
 import { MAX_SOURCE_LINE_WIDTH } from "../constants.ts";
 import { daemonRequest } from "../daemon/client.ts";
 import { formatLocation } from "../formatter/path.ts";
+import { childrenOf } from "../util/child-processes.ts";
 
 defineCommand({
 	name: "status",
@@ -13,6 +14,9 @@ defineCommand({
 	handler: async (ctx) => {
 		const data = await daemonRequest(ctx.global.session, "status");
 		if (!data) return 1;
+		// Looked up here, for this one question: the daemon's status is polled by editors
+		const children = data.pid ? childrenOf(data.pid) : [];
+		if (children.length > 0) data.children = children;
 
 		if (ctx.global.json) {
 			console.log(JSON.stringify(data, null, 2));

@@ -1,4 +1,3 @@
-import { realpathSync } from "node:fs";
 import { basename } from "node:path";
 import type { DebugProtocol } from "@vscode/debugprotocol";
 import type { Logger } from "../logger/index.ts";
@@ -10,10 +9,12 @@ import {
 	type ShownBreakpoint,
 } from "./protocol.ts";
 import {
+	type EditorPaths,
 	hitCountOf,
 	localPath,
 	logMessageToTemplate,
 	pathBySuffix,
+	realPath,
 	templateToLogMessage,
 } from "./translate.ts";
 
@@ -29,6 +30,8 @@ interface Tracked {
 export interface BreakpointSyncOptions {
 	/** The client is the debug-that extension, which takes AGENT_BREAKPOINT_EVENT */
 	extension: boolean;
+	/** How the editor names the program's files */
+	paths: EditorPaths;
 	send(event: string, body: unknown): void;
 	log: Logger<"bridge">;
 }
@@ -310,13 +313,15 @@ export class BreakpointSync {
 	): Promise<ShownBreakpoint> {
 		const id = this.nextId++;
 		const condition = want.condition?.trim() || undefined;
+		// The session matches files as the program names them
+		const program = this.options.paths.toProgram(path);
 		try {
 			const result = want.logMessage
-				? await session.setLogpoint(path, want.line, logMessageToTemplate(want.logMessage), {
+				? await session.setLogpoint(program, want.line, logMessageToTemplate(want.logMessage), {
 						condition,
 						owner: "ide",
 					})
-				: await session.setBreakpoint(path, want.line, {
+				: await session.setBreakpoint(program, want.line, {
 						condition,
 						hitCount: hitCountOf(want.hitCondition),
 						column: want.column,
@@ -478,7 +483,7 @@ export class BreakpointSync {
 		} else {
 			const path = this.pathOf(item.url, session);
 			if (!path) return null;
-			shown.path = path;
+			shown.path = this.options.paths.toEditor(path);
 			shown.line = item.line;
 			if (item.column !== undefined) shown.column = item.column;
 		}
@@ -573,14 +578,6 @@ function sameState(a: ShownBreakpoint, b: ShownBreakpoint): boolean {
 		a.verified === b.verified &&
 		a.message === b.message
 	);
-}
-
-function realPath(path: string): string {
-	try {
-		return realpathSync(path);
-	} catch {
-		return path;
-	}
 }
 
 function errorText(err: unknown): string {

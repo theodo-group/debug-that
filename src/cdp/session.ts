@@ -209,6 +209,7 @@ export class CdpSession extends BaseSession {
 
 	private async rebindAfterMapChange(scriptIds: string[]): Promise<void> {
 		for (const scriptId of scriptIds) await this.pending.mapChanged(scriptId);
+		if (scriptIds.length > 0) this.events.emit("sourcesChanged", undefined);
 	}
 
 	/** The text of a script as the engine holds it */

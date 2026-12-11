@@ -9,8 +9,9 @@ import {
 	EDITOR_BREAKPOINT_REQUEST,
 	type EditorBreakpointArguments,
 	EXTENSION_ARGUMENT,
+	WORKSPACE_FOLDERS_ARGUMENT,
 } from "./protocol.ts";
-import { describePause, stopReason } from "./translate.ts";
+import { describePause, EditorPaths, stopReason } from "./translate.ts";
 import type { DapWire } from "./wire.ts";
 
 /** What the bridge needs of the daemon: its session, and starting or ending a target */
@@ -44,6 +45,7 @@ interface StartArguments {
 	waitForSession?: boolean;
 	/** Set by the debug-that extension, which takes the agent's breakpoints in full */
 	[EXTENSION_ARGUMENT]?: number;
+	[WORKSPACE_FOLDERS_ARGUMENT]?: unknown;
 }
 
 const THREAD_ID = 1;
@@ -78,7 +80,11 @@ export class IdeConnection {
 	private closing$: Promise<void> | null = null;
 	private extension = false;
 	private breakpoints: BreakpointSync;
-	private readonly view = new PauseView(() => this.session);
+	private paths = new EditorPaths();
+	private readonly view = new PauseView(
+		() => this.session,
+		() => this.paths,
+	);
 	/** Aborts a wait for the agent's session when the IDE leaves first */
 	private readonly closing = new AbortController();
 
@@ -349,6 +355,11 @@ export class IdeConnection {
 				this.send("terminated");
 			}),
 			events.on("breakpointsChanged", () => this.breakpoints.changed()),
+			events.on("sourcesChanged", () => {
+				// The editor reads the stack again, and opens what it names now
+				this.view.reset();
+				if (this.phase === "live") this.send("invalidated", { areas: ["stacks"] });
+			}),
 			events.on("console", (message) => {
 				if (this.phase !== "live") return;
 				const toStderr = ["error", "warn", "warning", "assert"].includes(message.level);
@@ -380,12 +391,17 @@ export class IdeConnection {
 
 	private useExtension(args: StartArguments): void {
 		this.extension = typeof args[EXTENSION_ARGUMENT] === "number";
+		const folders = args[WORKSPACE_FOLDERS_ARGUMENT];
+		this.paths = new EditorPaths(
+			Array.isArray(folders) ? folders.filter((f) => typeof f === "string") : [],
+		);
 		this.breakpoints = this.newBreakpointSync();
 	}
 
 	private newBreakpointSync(): BreakpointSync {
 		return new BreakpointSync(() => this.session, {
 			extension: this.extension,
+			paths: this.paths,
 			send: (event, body) => this.send(event, body),
 			log: this.log,
 		});

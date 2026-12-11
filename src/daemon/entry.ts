@@ -10,7 +10,6 @@ import {
 import { createSession } from "../session/factory.ts";
 import type { PendingConfig, Session } from "../session/session.ts";
 import type { StateSnapshot } from "../session/types.ts";
-import { childrenOf } from "../util/child-processes.ts";
 import { tryNext, UserError } from "../util/user-error.ts";
 import { suggestEvalFix } from "./eval-suggestions.ts";
 import { ensureSocketDir, getLogPath } from "./paths.ts";
@@ -183,12 +182,7 @@ server.onRequest(async (req: DaemonRequest): Promise<DaemonResponse> => {
 			if (!activeSession) {
 				return { ok: true, data: { session, state: "idle", uptime: 0, scriptCount: 0, ...ide } };
 			}
-			const status = activeSession.getStatus();
-			const children = status.pid ? childrenOf(status.pid) : [];
-			return {
-				ok: true,
-				data: { ...status, ...(children.length > 0 ? { children } : {}), ...ide },
-			};
+			return { ok: true, data: { ...activeSession.getStatus(), ...ide } };
 		}
 
 		case "state": {

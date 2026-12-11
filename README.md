@@ -127,7 +127,9 @@ dbg — Debugger CLI for AI agents
 Usage: dbg <command> [options]
 
 Session:
-  launch [--brk] <command...>      Start + attach debugger
+  launch [--brk] [--children] <command...>
+                                   Start + attach debugger (--children: hold the
+                                   Node.js processes it starts, for attach <pid>)
     [--dsym <path>] [--source-map <from>:<to>]
   attach <pid|ws-url|port>         Attach to running process
   stop                             Kill process + daemon

@@ -1,5 +1,5 @@
-import { existsSync } from "node:fs";
-import { basename, isAbsolute, resolve } from "node:path";
+import { existsSync, realpathSync } from "node:fs";
+import { basename, isAbsolute, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { PauseInfo } from "../session/types.ts";
 
@@ -130,4 +130,49 @@ export function pathBySuffix(shortName: string, candidates: Iterable<string>): s
 		found = candidate;
 	}
 	return found;
+}
+
+/**
+ * Paths as the editor names them. A program knows its files by their real
+ * path; an editor that opened its folder through a symlink knows them under
+ * that folder, and would show a file named otherwise as another file: a
+ * second tab, a breakpoint missing from the gutter.
+ */
+export class EditorPaths {
+	/** Each folder the editor has open that is a symlink's name for another: [real, as the editor names it] */
+	private readonly renamed: [string, string][] = [];
+
+	constructor(folders: readonly string[] = []) {
+		for (const folder of folders) {
+			const real = realPath(folder);
+			if (real !== folder) this.renamed.push([real, folder]);
+		}
+	}
+
+	/** The real path of a file the editor names under a folder it reached through a symlink */
+	toProgram(path: string): string {
+		for (const [folder, named] of this.renamed) {
+			if (path === named) return folder;
+			if (path.startsWith(named + sep)) return folder + path.slice(named.length);
+		}
+		return path;
+	}
+
+	toEditor(path: string): string {
+		if (this.renamed.length === 0) return path;
+		const real = realPath(path);
+		for (const [folder, named] of this.renamed) {
+			if (real === folder) return named;
+			if (real.startsWith(folder + sep)) return named + real.slice(folder.length);
+		}
+		return path;
+	}
+}
+
+export function realPath(path: string): string {
+	try {
+		return realpathSync(path);
+	} catch {
+		return path;
+	}
 }
