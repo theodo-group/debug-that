@@ -142,6 +142,14 @@ export function describeIdeBridge(runtime: "node" | "bun"): void {
 					context: "hover",
 				});
 				expect(hover.success).toBe(false);
+				// Hovering a word of a comment fails too, and that is no news to the user
+				const word = await ide.request("evaluate", {
+					expression: "the",
+					frameId: top.id,
+					context: "hover",
+				});
+				expect(word.success).toBe(false);
+				expect(word.body?.error?.showUser).toBe(false);
 
 				const { scopes } = await ide.send<{ scopes: DebugProtocol.Scope[] }>("scopes", {
 					frameId: top.id,

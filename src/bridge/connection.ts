@@ -49,6 +49,20 @@ interface StartArguments {
 const THREAD_ID = 1;
 
 /**
+ * Requests the IDE makes on its own (a hover, a watch, the stack on every
+ * stop) or whose failure it shows where the answer would be. A failure of
+ * any other request is the answer to something the user did: it pops up.
+ */
+const SHOWN_IN_PLACE = new Set([
+	"evaluate",
+	"variables",
+	"scopes",
+	"stackTrace",
+	"threads",
+	"source",
+]);
+
+/**
  * One IDE on the bridge. The IDE drives the daemon's session as the agent's
  * CLI does, and sees what happens to it whoever caused it: the agent's
  * steps, breakpoints, evaluations and output.
@@ -107,7 +121,7 @@ export class IdeConnection {
 					: err instanceof Error
 						? err.message
 						: String(err);
-			this.wire.fail(request, text);
+			this.wire.fail(request, text, !SHOWN_IN_PLACE.has(request.command));
 			this.log.debug("response", {
 				command: request.command,
 				seq: request.seq,
