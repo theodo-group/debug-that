@@ -6,12 +6,20 @@ import { ensureDaemon } from "../daemon/spawn.ts";
 defineCommand({
 	name: "attach",
 	description: "Attach to running process",
-	usage: "attach <pid|ws-url|port>",
+	usage: "attach <pid|port|host:port|ws-url>",
 
 	category: "session",
-	positional: { kind: "required", name: "target", description: "PID, WebSocket URL, or port" },
+	positional: {
+		kind: "required",
+		name: "target",
+		description:
+			"A running process (its pid, or pid:<n>), a listening debug server (port, host:port), or an inspector's ws:// URL",
+	},
 	flags: z.object({
-		runtime: z.string().optional().meta({ description: "Runtime override" }),
+		runtime: z.string().optional().meta({
+			description:
+				"Debug it as this runtime instead of what the process runs (lldb: the native side of any process)",
+		}),
 		timeout: z.coerce.number().optional().meta({
 			description:
 				"Seconds without a command before the daemon exits (0 = never; never while a target is live)",

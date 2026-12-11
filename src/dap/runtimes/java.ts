@@ -1,5 +1,7 @@
 import { existsSync } from "node:fs";
 import { delimiter, join } from "node:path";
+import { pidOf } from "../../session/attach-target.ts";
+import { UserError } from "../../util/user-error.ts";
 import { getJavaAdapterClasspath, isJavaAdapterInstalled } from "../adapters/index.ts";
 import { parseHostPort, SpawnAdapterConnector } from "../connector.ts";
 import type { DapConnectPlan, DapRuntimeConfig, UserLaunchInput } from "./types.ts";
@@ -87,6 +89,12 @@ export const javaConfig: DapRuntimeConfig = {
 	// Java's adapter bridges DAP to JDWP: we still spawn the adapter, but tell
 	// it to attach (via hostName/port) to the already-running JVM.
 	attach(target: string): DapConnectPlan {
+		if (pidOf(target) !== null) {
+			throw new UserError(
+				"A JVM takes a debugger only when started for one",
+				"start it with -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=5005, then dbg attach 5005 --runtime java",
+			);
+		}
 		const { host, port } = parseHostPort(target, "localhost");
 		return {
 			connector: new SpawnAdapterConnector(javaAdapterCommand()),

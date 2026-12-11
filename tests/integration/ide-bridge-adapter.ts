@@ -1,4 +1,4 @@
-import { describe, expect, setDefaultTimeout, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { resolve } from "node:path";
 import {
 	type Agent,
@@ -8,9 +8,6 @@ import {
 	type TestIde,
 	withCoDebugging,
 } from "../ide-harness.ts";
-
-/** Each scenario runs several CLI commands, each a process to start: slow on a shared CI machine */
-setDefaultTimeout(20_000);
 
 type State = { status: string; location?: { url: string; line: number } };
 

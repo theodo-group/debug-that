@@ -131,7 +131,9 @@ Session:
                                    Start + attach debugger (--children: hold the
                                    Node.js processes it starts, for attach <pid>)
     [--dsym <path>] [--source-map <from>:<to>]
-  attach <pid|ws-url|port>         Attach to running process
+  attach <pid|port|host:port|ws-url>
+                                   Attach to a running process (by pid, any runtime)
+                                   or to a listening debug server
   stop                             Kill process + daemon
   sessions [--cleanup]             List active sessions
   status                           Session info
