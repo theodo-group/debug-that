@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { CdpSession } from "../../../src/cdp/session.ts";
-import { withPausedSession, withSession } from "../../helpers.ts";
+import { stepTo, withPausedSession, withSession } from "../../helpers.ts";
 
 describe("a second breakpoint on a spot", () => {
 	test("is refused with the ref that holds it, and whose it is", () =>
@@ -112,13 +112,13 @@ describe("restart-frame", () => {
 		withPausedSession("test-restart-frame", "tests/fixtures/js/step-app.js", async (session) => {
 			let currentLine = session.getStatus().pauseInfo?.line ?? 0;
 			while (currentLine < 10 && session.sessionState === "paused") {
-				await session.step("over");
+				await stepTo(session, "over");
 				currentLine = session.getStatus().pauseInfo?.line ?? currentLine;
 			}
-			await session.step("into");
+			await stepTo(session, "into");
 			const line = session.getStatus().pauseInfo?.line;
 			if (line !== undefined && line >= 10) {
-				await session.step("into");
+				await stepTo(session, "into");
 			}
 			const result = await session.restartFrame();
 			expect(result.status).toBe("restarted");

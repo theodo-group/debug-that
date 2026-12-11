@@ -248,7 +248,7 @@ export class NodeDialect implements InspectorDialect {
 		const startStop = await this.watchStartStop();
 		try {
 			if (!target.isPaused()) {
-				const stopped = target.waitUntilStopped(HELD_PROGRAM_STOPS);
+				const stopped = target.nextStop();
 				await this.cdp.send("Debugger.pause");
 				await this.cdp.send("Runtime.runIfWaitingForDebugger");
 				await stopped;
@@ -256,7 +256,7 @@ export class NodeDialect implements InspectorDialect {
 			for (let skips = 0; skips < MAX_INTERNAL_PAUSE_SKIPS; skips++) {
 				if (!target.isPaused() || !target.pauseInfo?.url?.startsWith(this.internalUrlPrefix)) break;
 				startStop.missedIfReported();
-				const stopped = target.waitUntilStopped(HELD_PROGRAM_STOPS);
+				const stopped = target.nextStop();
 				await this.cdp.send("Debugger.resume");
 				await stopped;
 			}
@@ -312,7 +312,7 @@ export class NodeDialect implements InspectorDialect {
 	 */
 	private async release(target: ConnectTarget, atFirstStop: () => Promise<void>): Promise<void> {
 		if (!target.isPaused()) {
-			const stopped = target.waitUntilStopped(HELD_PROGRAM_STOPS);
+			const stopped = target.nextStop();
 			await this.cdp.send("Runtime.runIfWaitingForDebugger");
 			await stopped;
 		}
@@ -338,9 +338,6 @@ export class NodeDialect implements InspectorDialect {
 		}
 	}
 }
-
-/** A program held for dbg stops once released; nothing but its end can keep that from coming */
-const HELD_PROGRAM_STOPS = { timeoutMs: Number.POSITIVE_INFINITY };
 
 /** node:inspector's console reaches inspector clients only, where console.log also prints */
 const nodeLog: JsLogger = (expression) =>

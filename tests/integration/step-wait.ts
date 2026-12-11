@@ -12,7 +12,8 @@ export function describeStepWait(runtime: "node" | "bun"): void {
 				FIXTURE,
 				async (session) => {
 					await session.runTo(FIXTURE, 2);
-					await session.step("over", { waitForStop: true, timeoutMs: 100, throwOnTimeout: false });
+					await session.step("over");
+					expect(await session.waitUntilStopped(100)).toBe(false);
 					expect(session.sessionState).toBe("running");
 					await session.waitForState("paused", 5000);
 					expect(session.pauseInfo?.reason).toBe("step");
@@ -28,9 +29,10 @@ export function describeStepWait(runtime: "node" | "bun"): void {
 				async (session) => {
 					await session.runTo(FIXTURE, 2);
 					await session.setBreakpoint(FIXTURE, 3);
-					await session.continue({ waitForStop: true, timeoutMs: 50, throwOnTimeout: false });
+					await session.continue();
+					expect(await session.waitUntilStopped(50)).toBe(false);
 					expect(session.sessionState).toBe("running");
-					await session.waitUntilStopped({ timeoutMs: 5000, throwOnTimeout: true });
+					expect(await session.waitUntilStopped(5000)).toBe(true);
 					expect(session.pauseInfo?.reason).toBe("breakpoint");
 				},
 				runtime,

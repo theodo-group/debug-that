@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { resolve } from "node:path";
 import { DapSession } from "../../../src/dap/session.ts";
+import { continueToStop } from "../../helpers.ts";
 
 const HAS_DEBUGPY = (() => {
 	const result = Bun.spawnSync(["python3", "-c", "import debugpy"]);
@@ -24,7 +25,7 @@ async function withDapSession(
 async function launchAtMain(session: DapSession): Promise<void> {
 	await session.launch([HELLO_SCRIPT], { brk: true });
 	await session.setBreakpoint(HELLO_SCRIPT, 7); // x = 42
-	await session.continue({ waitForStop: true, throwOnTimeout: true });
+	await continueToStop(session);
 }
 
 describe.skipIf(!HAS_DEBUGPY)("Python run-to", () => {

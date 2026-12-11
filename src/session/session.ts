@@ -1,5 +1,4 @@
 import type { BreakpointOwner, Owned, RefTable } from "../refs/ref-table.ts";
-import type { WaitForStopOptions } from "./base-session.ts";
 import type { SessionEvents } from "./events.ts";
 import type {
 	AttachResult,
@@ -253,10 +252,16 @@ export interface Session {
 	restart(options?: { brk?: boolean }): Promise<LaunchResult>;
 
 	// ── Execution control ─────────────────────────────────────────
-	continue(options?: WaitForStopOptions): Promise<void>;
-	step(mode: "over" | "into" | "out", options?: WaitForStopOptions): Promise<void>;
-	/** Resolves on the next pause or the program's end; after timeoutMs, resolves or throws as asked */
-	waitUntilStopped(options?: WaitForStopOptions): Promise<void>;
+	/** Sets the paused program running. Where it stops next is for waitUntilStopped() to tell */
+	continue(): Promise<void>;
+	/** Sets the paused program running for one step. Its stop is for waitUntilStopped() to tell */
+	step(mode: "over" | "into" | "out"): Promise<void>;
+	/**
+	 * True once the program is stopped: paused, or ended. At once if it is
+	 * already. False if it still runs after timeoutMs; without one, the wait
+	 * lasts as long as the program runs.
+	 */
+	waitUntilStopped(timeoutMs?: number): Promise<boolean>;
 	pause(): Promise<void>;
 	runTo(file: string, line: number): Promise<void>;
 	restartFrame(frameRef?: string): Promise<{ status: string }>;

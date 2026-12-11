@@ -1,13 +1,10 @@
-import type { WaitForStopOptions } from "@/session/base-session.ts";
+import { WAIT_PAUSE_TIMEOUT_MS } from "../constants.ts";
 import { escapeRegex } from "../util/escape-regex.ts";
 import { NO_SUCH_SCRIPT, UserError, WHILE_RUNNING } from "../util/user-error.ts";
 import { ConnectionClosedError } from "./client.ts";
 import type { CdpSession } from "./session.ts";
 
-export async function continueExecution(
-	session: CdpSession,
-	options?: WaitForStopOptions,
-): Promise<void> {
+export async function continueExecution(session: CdpSession): Promise<void> {
 	if (!session.isPaused()) {
 		throw new UserError(
 			"Cannot continue: the process is not paused",
@@ -17,20 +14,13 @@ export async function continueExecution(
 	if (!session.cdp) {
 		throw new Error("Cannot continue: no CDP connection");
 	}
-	// Wait briefly for an immediate re-pause (breakpoint hit right away),
-	// but don't block for 30s waiting for the next pause like step does.
-	const resumed = session.waitUntilResumed();
-	const waiter =
-		options?.waitForStop === true ? session.waitUntilStopped(options) : Promise.resolve();
+	session.nowRunning();
 	await session.cdp.send("Debugger.resume").catch(unlessTargetEnded);
-	await resumed;
-	await waiter;
 }
 
 export async function stepExecution(
 	session: CdpSession,
 	mode: "over" | "into" | "out",
-	options?: WaitForStopOptions,
 ): Promise<void> {
 	if (!session.isPaused()) {
 		throw new UserError(
@@ -48,11 +38,9 @@ export async function stepExecution(
 		out: "Debugger.stepOut",
 	} as const;
 
-	const waiter =
-		options?.waitForStop === true ? session.waitUntilStopped(options) : Promise.resolve();
+	session.nowRunning();
 	session.stopRequested = "step";
 	await session.cdp.send(methodMap[mode]).catch(unlessTargetEnded);
-	await waiter;
 }
 
 export async function pauseExecution(session: CdpSession): Promise<void> {
@@ -62,10 +50,12 @@ export async function pauseExecution(session: CdpSession): Promise<void> {
 	if (!session.cdp) {
 		throw new Error("Cannot pause: no CDP connection");
 	}
-	const waiter = session.waitUntilStopped({ throwOnTimeout: true });
+	const stopped = session.nextStop(WAIT_PAUSE_TIMEOUT_MS);
 	session.stopRequested = "pause";
 	await session.cdp.send("Debugger.pause");
-	await waiter;
+	if (!(await stopped)) {
+		throw new Error(`The program did not pause within ${WAIT_PAUSE_TIMEOUT_MS}ms`);
+	}
 }
 
 export async function runToLocation(
@@ -100,9 +90,10 @@ export async function runToLocation(
 	const breakpointId = bpResult.breakpointId;
 
 	// Resume execution — set up waiter before sending resume
-	const waiter = session.waitUntilStopped();
+	const stopped = session.nextStop(WAIT_PAUSE_TIMEOUT_MS);
+	session.nowRunning();
 	await session.cdp.send("Debugger.resume");
-	await waiter;
+	await stopped;
 
 	// Remove the temporary breakpoint
 	if (breakpointId && session.cdp) {
@@ -143,9 +134,10 @@ export async function restartFrameExecution(
 		callFrameId = topFrame.callFrameId;
 	}
 
-	const waiter = session.waitUntilStopped();
+	const stopped = session.nextStop(WAIT_PAUSE_TIMEOUT_MS);
+	session.nowRunning();
 	await session.cdp.send("Debugger.restartFrame", { callFrameId, mode: "StepInto" });
-	await waiter;
+	await stopped;
 
 	return { status: "restarted" };
 }

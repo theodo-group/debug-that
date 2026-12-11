@@ -1,6 +1,5 @@
 import type Protocol from "devtools-protocol/types/protocol.js";
 import type { RemoteObject } from "../formatter/values.ts";
-import type { WaitForStopOptions } from "../session/base-session.ts";
 
 export type RuntimeName = "node" | "bun";
 
@@ -23,7 +22,8 @@ export interface ConnectTarget {
 	isPaused(): boolean;
 	readonly pauseInfo: { reason: string; url?: string } | null;
 	readonly scripts: ReadonlyMap<string, unknown>;
-	waitUntilStopped(options?: WaitForStopOptions): Promise<void>;
+	/** Resolves on the next stop reported from now on, or once the target is gone */
+	nextStop(): Promise<unknown>;
 	waitUntilResumed(): Promise<void>;
 }
 

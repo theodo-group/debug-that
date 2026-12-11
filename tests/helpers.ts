@@ -2,6 +2,7 @@ import { mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CdpSession } from "../src/cdp/session.ts";
+import type { Session } from "../src/session/session.ts";
 
 /**
  * Launch a session with --inspect-brk and wait for the initial pause.
@@ -190,5 +191,30 @@ export async function processGone(pid: number, timeoutMs = 10_000): Promise<void
 		}
 		if (Date.now() > deadline) throw new Error(`Process ${pid} is still there`);
 		await Bun.sleep(20);
+	}
+}
+
+/** What the two helpers below drive: any session, whatever its protocol */
+type Runnable = Pick<Session, "continue" | "step" | "waitUntilStopped">;
+
+/** Longer than any stop takes on a starved machine; a test that reaches it has lost its program */
+const STOP_TIMEOUT_MS = 15_000;
+
+/** Continues, and waits for the stop that follows: a pause, or the program's end */
+export async function continueToStop(
+	session: Runnable,
+	timeoutMs = STOP_TIMEOUT_MS,
+): Promise<void> {
+	await session.continue();
+	if (!(await session.waitUntilStopped(timeoutMs))) {
+		throw new Error(`The program still runs ${timeoutMs}ms after continue`);
+	}
+}
+
+/** Steps, and waits for the stop the step ends in */
+export async function stepTo(session: Runnable, mode: "over" | "into" | "out"): Promise<void> {
+	await session.step(mode);
+	if (!(await session.waitUntilStopped(STOP_TIMEOUT_MS))) {
+		throw new Error(`The step ${mode} did not stop within ${STOP_TIMEOUT_MS}ms`);
 	}
 }

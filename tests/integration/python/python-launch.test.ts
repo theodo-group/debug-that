@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { resolve } from "node:path";
 import { DapSession } from "../../../src/dap/session.ts";
+import { continueToStop, stepTo } from "../../helpers.ts";
 
 const HAS_DEBUGPY = (() => {
 	const result = Bun.spawnSync(["python3", "-c", "import debugpy"]);
@@ -27,7 +28,7 @@ async function launchAtMain(session: DapSession): Promise<void> {
 	// stopOnEntry pauses at module level (line 1).
 	// Set a breakpoint inside main() and continue to reach it.
 	await session.setBreakpoint(HELLO_SCRIPT, 7); // x = 42
-	await session.continue({ waitForStop: true, throwOnTimeout: true });
+	await continueToStop(session);
 }
 
 describe.skipIf(!HAS_DEBUGPY)("Python (debugpy) debugging", () => {
@@ -51,7 +52,7 @@ describe.skipIf(!HAS_DEBUGPY)("Python (debugpy) debugging", () => {
 			await session.launch([HELLO_SCRIPT], { brk: true });
 			const bp = await session.setBreakpoint(HELLO_SCRIPT, 10);
 			expect(bp.ref).toMatch(/^BP#/);
-			await session.continue({ waitForStop: true, throwOnTimeout: true });
+			await continueToStop(session);
 			expect(session.getStatus().state).toBe("paused");
 			const stack = session.getStack();
 			expect(stack[0]?.file).toContain("hello.py");
@@ -61,7 +62,7 @@ describe.skipIf(!HAS_DEBUGPY)("Python (debugpy) debugging", () => {
 		withDapSession("py-test-step", async (session) => {
 			await launchAtMain(session);
 			const line0 = session.getStack()[0]?.line;
-			await session.step("over");
+			await stepTo(session, "over");
 			expect(session.getStack()[0]?.line).not.toBe(line0);
 		}));
 
@@ -70,9 +71,9 @@ describe.skipIf(!HAS_DEBUGPY)("Python (debugpy) debugging", () => {
 			await session.launch([HELLO_SCRIPT], { brk: true });
 			// Set breakpoint on the greet() call: line 9
 			await session.setBreakpoint(HELLO_SCRIPT, 9);
-			await session.continue({ waitForStop: true, throwOnTimeout: true });
+			await continueToStop(session);
 			// Now step into greet()
-			await session.step("into");
+			await stepTo(session, "into");
 			const stack = session.getStack();
 			expect(stack[0]?.functionName).toBe("greet");
 		}));
@@ -81,8 +82,8 @@ describe.skipIf(!HAS_DEBUGPY)("Python (debugpy) debugging", () => {
 		withDapSession("py-test-eval", async (session) => {
 			await launchAtMain(session);
 			// Step past x = 42; y = x + 1
-			await session.step("over");
-			await session.step("over");
+			await stepTo(session, "over");
+			await stepTo(session, "over");
 			const result = await session.eval("x");
 			expect(result.value).toContain("42");
 		}));
@@ -91,8 +92,8 @@ describe.skipIf(!HAS_DEBUGPY)("Python (debugpy) debugging", () => {
 		withDapSession("py-test-vars", async (session) => {
 			await launchAtMain(session);
 			// Step past x = 42; y = x + 1
-			await session.step("over");
-			await session.step("over");
+			await stepTo(session, "over");
+			await stepTo(session, "over");
 			const vars = await session.getVars();
 			const names = vars.map((v) => v.name);
 			expect(names).toContain("x");
@@ -139,7 +140,7 @@ describe.skipIf(!HAS_DEBUGPY)("Python (debugpy) debugging", () => {
 			await session.setBreakpoint(HELLO_SCRIPT, 8, {
 				condition: "x == 42",
 			});
-			await session.continue({ waitForStop: true, throwOnTimeout: true });
+			await continueToStop(session);
 			expect(session.getStatus().state).toBe("paused");
 			const result = await session.eval("x");
 			expect(result.value).toContain("42");
@@ -150,7 +151,7 @@ describe.skipIf(!HAS_DEBUGPY)("Python (debugpy) debugging", () => {
 			await session.launch([HELLO_SCRIPT], { brk: true });
 			const bp = await session.setFunctionBreakpoint("greet");
 			expect(bp.ref).toMatch(/^BP#/);
-			await session.continue({ waitForStop: true, throwOnTimeout: true });
+			await continueToStop(session);
 			expect(session.getStatus().state).toBe("paused");
 			const stack = session.getStack();
 			expect(stack[0]?.functionName).toBe("greet");

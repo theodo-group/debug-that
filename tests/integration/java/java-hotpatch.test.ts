@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { resolve } from "node:path";
 import { $ } from "bun";
+import { continueToStop } from "../../helpers.ts";
 import { HAS_JAVA, withJavaSession } from "./helpers.ts";
 
 const FIXTURES_DIR = resolve("tests/fixtures/java");
@@ -77,10 +78,7 @@ describe.skipIf(!HAS_JAVA)("Java hotpatch (hot code replace)", () => {
 
 			// Set breakpoint inside getMessage() and step into it
 			await session.setBreakpoint(HOTPATCH_JAVA, 3); // "return "original""
-			await session.continue({
-				waitForStop: true,
-				throwOnTimeout: true,
-			});
+			await continueToStop(session);
 
 			// Now paused inside getMessage() — hotpatch it
 			const patchedSource = (await Bun.file(HOTPATCH_JAVA).text()).replace(
@@ -99,10 +97,7 @@ describe.skipIf(!HAS_JAVA)("Java hotpatch (hot code replace)", () => {
 
 			// Step into getMessage()
 			await session.setBreakpoint(HOTPATCH_JAVA, 3);
-			await session.continue({
-				waitForStop: true,
-				throwOnTimeout: true,
-			});
+			await continueToStop(session);
 
 			// Hotpatch while inside getMessage()
 			const patchedSource = (await Bun.file(HOTPATCH_JAVA).text()).replace(

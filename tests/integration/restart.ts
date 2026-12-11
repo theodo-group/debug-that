@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { SessionEventName } from "../../src/session/events.ts";
-import { consoleShows, withPausedSession } from "../helpers.ts";
+import { consoleShows, stepTo, withPausedSession } from "../helpers.ts";
 
 const FIXTURE = "tests/fixtures/js/step-app.js";
 
@@ -71,7 +71,7 @@ export function restartScenarios(runtime: "node" | "bun"): void {
 						await session.waitForState("paused");
 					}
 					expect(session.getStack()[0]?.line).toBe(9);
-					await session.step("over");
+					await stepTo(session, "over");
 					expect(session.getStack()[0]?.line).toBe(10);
 				}),
 		);
@@ -80,9 +80,9 @@ export function restartScenarios(runtime: "node" | "bun"): void {
 			paused("entry-step", async (session) => {
 				await session.setBreakpoint(FIXTURE, 13);
 				await session.restart();
-				await session.step("over");
+				await stepTo(session, "over");
 				const first = session.getStack()[0]?.line;
-				await session.step("over");
+				await stepTo(session, "over");
 				expect(session.getStack()[0]?.line).not.toBe(first);
 				await session.continue();
 				await session.waitForState("paused");

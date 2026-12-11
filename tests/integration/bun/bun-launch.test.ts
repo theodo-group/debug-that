@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { withSession } from "../../helpers.ts";
+import { stepTo, withSession } from "../../helpers.ts";
 
 describe("Bun debugging", () => {
 	test("launches and pauses at entry, over a socket file only dbg knows", () =>
@@ -131,7 +131,7 @@ describe("Bun debugging", () => {
 		withSession("bun-test-step", async (session) => {
 			await session.launch(["bun", "tests/fixtures/js/simple-app.js"], { brk: true });
 			const initialLine = session.pauseInfo?.line;
-			await session.step("over");
+			await stepTo(session, "over");
 			expect(session.state).toBe("paused");
 			expect(session.pauseInfo?.line).not.toBe(initialLine);
 		}));
@@ -139,8 +139,8 @@ describe("Bun debugging", () => {
 	test("step into enters function", () =>
 		withSession("bun-test-step-into", async (session) => {
 			await session.launch(["bun", "tests/fixtures/js/simple-app.js"], { brk: true });
-			await session.step("over");
-			await session.step("into");
+			await stepTo(session, "over");
+			await stepTo(session, "into");
 			expect(session.state).toBe("paused");
 			expect(session.getStack({})[0]?.functionName).toBe("greet");
 		}));

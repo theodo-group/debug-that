@@ -203,16 +203,16 @@ export class IdeConnection {
 			case "source":
 				return this.view.source(args as DebugProtocol.SourceArguments);
 			case "continue":
-				await this.requireSession().continue({ waitForStop: false });
+				await this.requireSession().continue();
 				return { allThreadsContinued: true };
 			case "next":
-				await this.requireSession().step("over", { waitForStop: false });
+				await this.requireSession().step("over");
 				return;
 			case "stepIn":
-				await this.requireSession().step("into", { waitForStop: false });
+				await this.requireSession().step("into");
 				return;
 			case "stepOut":
-				await this.requireSession().step("out", { waitForStop: false });
+				await this.requireSession().step("out");
 				return;
 			case "pause":
 				await this.requireSession().pause();
@@ -278,7 +278,7 @@ export class IdeConnection {
 		const status = session.getStatus();
 		if (status.state !== "paused") return;
 		if (this.mode === "launch" && !this.stopOnEntry) {
-			await session.continue({ waitForStop: false });
+			await session.continue();
 			return;
 		}
 		this.announcePause(status.pauseInfo ?? { reason: "entry" });

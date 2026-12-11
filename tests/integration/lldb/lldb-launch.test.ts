@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { resolve } from "node:path";
 import { DapSession } from "../../../src/dap/session.ts";
+import { continueToStop, stepTo } from "../../helpers.ts";
 import { HAS_LLDB } from "./has-lldb.ts";
 
 const HELLO_BINARY = "tests/fixtures/c/hello";
@@ -22,7 +23,7 @@ async function withDapSession(
 async function launchAtMain(session: DapSession): Promise<void> {
 	await session.launch([HELLO_BINARY], { brk: true });
 	await session.setBreakpoint(HELLO_SOURCE, 4); // int x = 42;
-	await session.continue({ waitForStop: true, throwOnTimeout: true });
+	await continueToStop(session);
 }
 
 describe.skipIf(!HAS_LLDB)("LLDB debugging", () => {
@@ -46,7 +47,7 @@ describe.skipIf(!HAS_LLDB)("LLDB debugging", () => {
 			await session.launch([HELLO_BINARY], { brk: true });
 			const bp = await session.setBreakpoint(HELLO_SOURCE, 6);
 			expect(bp.ref).toMatch(/^BP#/);
-			await session.continue({ waitForStop: true, throwOnTimeout: true });
+			await continueToStop(session);
 			expect(session.getStatus().state).toBe("paused");
 			const stack = session.getStack();
 			expect(stack[0]?.file).toContain("hello.c");
@@ -56,7 +57,7 @@ describe.skipIf(!HAS_LLDB)("LLDB debugging", () => {
 		withDapSession("lldb-test-step", async (session) => {
 			await launchAtMain(session);
 			const line0 = session.getStack()[0]?.line;
-			await session.step("over");
+			await stepTo(session, "over");
 			expect(session.getStack()[0]?.line).not.toBe(line0);
 		}));
 
@@ -64,8 +65,8 @@ describe.skipIf(!HAS_LLDB)("LLDB debugging", () => {
 		withDapSession("lldb-test-eval", async (session) => {
 			await launchAtMain(session);
 			// Step past int x = 42; int y = x + 1;
-			await session.step("over");
-			await session.step("over");
+			await stepTo(session, "over");
+			await stepTo(session, "over");
 			const result = await session.eval("x");
 			expect(result.value).toContain("42");
 		}));
@@ -73,8 +74,8 @@ describe.skipIf(!HAS_LLDB)("LLDB debugging", () => {
 	test("getVars returns local variables", () =>
 		withDapSession("lldb-test-vars", async (session) => {
 			await launchAtMain(session);
-			await session.step("over");
-			await session.step("over");
+			await stepTo(session, "over");
+			await stepTo(session, "over");
 			const vars = await session.getVars();
 			const names = vars.map((v) => v.name);
 			expect(names).toContain("x");
@@ -120,7 +121,7 @@ describe.skipIf(!HAS_LLDB)("LLDB debugging", () => {
 	test("continue runs to completion", () =>
 		withDapSession("lldb-test-continue", async (session) => {
 			await launchAtMain(session);
-			await session.continue({ waitForStop: true, throwOnTimeout: true });
+			await continueToStop(session);
 			expect(session.getStatus().state).toBe("idle");
 		}));
 

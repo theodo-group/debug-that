@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { resolve } from "node:path";
 import { DapSession } from "../../../src/dap/session.ts";
+import { continueToStop } from "../../helpers.ts";
 import { HAS_LLDB } from "./has-lldb.ts";
 
 const HELLO_BINARY = "tests/fixtures/c/hello";
@@ -23,7 +24,7 @@ describe.skipIf(!HAS_LLDB)("LLDB modules", () => {
 		withDapSession("lldb-modules-basic", async (session) => {
 			await session.launch([HELLO_BINARY], { brk: true });
 			await session.setBreakpoint(HELLO_SOURCE, 4);
-			await session.continue({ waitForStop: true, throwOnTimeout: true });
+			await continueToStop(session);
 
 			const modules = await session.getModules();
 			expect(modules.length).toBeGreaterThan(0);
@@ -36,7 +37,7 @@ describe.skipIf(!HAS_LLDB)("LLDB modules", () => {
 		withDapSession("lldb-modules-filter", async (session) => {
 			await session.launch([HELLO_BINARY], { brk: true });
 			await session.setBreakpoint(HELLO_SOURCE, 4);
-			await session.continue({ waitForStop: true, throwOnTimeout: true });
+			await continueToStop(session);
 
 			const all = await session.getModules();
 			const filtered = await session.getModules("hello");
@@ -52,7 +53,7 @@ describe.skipIf(!HAS_LLDB)("LLDB modules", () => {
 		withDapSession("lldb-modules-fields", async (session) => {
 			await session.launch([HELLO_BINARY], { brk: true });
 			await session.setBreakpoint(HELLO_SOURCE, 4);
-			await session.continue({ waitForStop: true, throwOnTimeout: true });
+			await continueToStop(session);
 
 			const modules = await session.getModules();
 			const first = modules[0]!;

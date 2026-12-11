@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { withPausedSession } from "../helpers.ts";
+import { continueToStop, withPausedSession } from "../helpers.ts";
 
 const APP = "tests/fixtures/js/exits-with-code.js";
 
@@ -13,7 +13,7 @@ export function describeExitStop(runtime: "node" | "bun"): void {
 				async (session) => {
 					const child = session.childProcess;
 					await session.setExitPause(true);
-					await session.continue({ waitForStop: true, timeoutMs: 10_000, throwOnTimeout: true });
+					await continueToStop(session, 10_000);
 					expect(session.pauseInfo?.reason).toBe("exit code 3");
 					// Shown at the program's own frame, not dbg's listener; the listener's frame still evaluates
 					expect(session.pauseInfo?.url).toContain("exits-with-code.js");

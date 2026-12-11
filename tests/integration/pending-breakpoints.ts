@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { CdpSession } from "../../src/cdp/session.ts";
-import { withPausedSession } from "../helpers.ts";
+import { stepTo, withPausedSession } from "../helpers.ts";
 
 const LOADER = "tests/fixtures/js/cjs-load.js";
 const TARGET = "tests/fixtures/js/cjs-target.cjs";
@@ -109,7 +109,7 @@ export function describePendingBreakpoints(runtime: "node" | "bun"): void {
 					await session.continue();
 					await session.waitForState("paused");
 					expect(session.getStack()[0]?.line).toBe(5);
-					await session.step("over");
+					await stepTo(session, "over");
 					expect(session.getStack()[0]?.line).toBe(6);
 					expect(session.getStack()[0]?.file).toContain("esm-target.js");
 				}),
@@ -119,7 +119,7 @@ export function describePendingBreakpoints(runtime: "node" | "bun"): void {
 			withLoader("pending-step", async (session) => {
 				await session.runTo(LOADER, 4);
 				await session.setBreakpoint(TARGET, 3);
-				await session.step("over");
+				await stepTo(session, "over");
 				await session.waitForState("paused");
 				expect(session.getStack()[0]?.file).toContain("cjs-target.cjs");
 				expect(session.pauseInfo?.reason).toBe("step");

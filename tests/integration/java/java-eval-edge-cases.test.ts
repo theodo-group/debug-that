@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import type { DapSession } from "../../../src/dap/session.ts";
+import { continueToStop } from "../../helpers.ts";
 import { HAS_JAVA, withJavaSession } from "./helpers.ts";
 
 const FIXTURES_DIR = resolve("tests/fixtures/java");
@@ -12,13 +13,13 @@ const INSTANCE_BP = 13; // System.out.println in instanceMethod
 async function launchAtStaticPause(session: DapSession): Promise<void> {
 	await session.launch([EDGE_JAVA], { brk: true });
 	await session.setBreakpoint(EDGE_JAVA, STATIC_BP);
-	await session.continue({ waitForStop: true, throwOnTimeout: true });
+	await continueToStop(session);
 }
 
 async function launchAtInstancePause(session: DapSession): Promise<void> {
 	await session.launch([EDGE_JAVA], { brk: true });
 	await session.setBreakpoint(EDGE_JAVA, INSTANCE_BP);
-	await session.continue({ waitForStop: true, throwOnTimeout: true });
+	await continueToStop(session);
 }
 
 describe.skipIf(!HAS_JAVA)("Java eval edge cases", () => {

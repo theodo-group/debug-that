@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { withPausedSession, withSession } from "../../helpers.ts";
+import { stepTo, withPausedSession, withSession } from "../../helpers.ts";
 
 describe("Execution control", () => {
 	test("continue resumes and process finishes", () =>
@@ -20,23 +20,25 @@ describe("Execution control", () => {
 			expect(session.sessionState).toBe("paused");
 		}));
 
-	test("continue with a wait reports a pause that comes after the default 0.5s", () =>
+	test("a wait after continue reports a pause that comes late", () =>
 		withPausedSession(
 			"test-exec-continue-wait",
 			"tests/fixtures/js/delayed-pause.js",
 			async (session) => {
-				await session.continue({ waitForStop: true, timeoutMs: 10_000, throwOnTimeout: false });
+				await session.continue();
+				expect(await session.waitUntilStopped(10_000)).toBe(true);
 				expect(session.sessionState).toBe("paused");
 				expect(session.getStatus().pauseInfo?.line).toBe(2);
 			},
 		));
 
-	test("continue with a wait returns when the program ends", () =>
+	test("a wait after continue ends when the program does", () =>
 		withPausedSession(
 			"test-exec-continue-wait-end",
 			"tests/fixtures/js/step-app.js",
 			async (session) => {
-				await session.continue({ waitForStop: true, timeoutMs: 10_000, throwOnTimeout: false });
+				await session.continue();
+				expect(await session.waitUntilStopped(10_000)).toBe(true);
 				expect(session.sessionState).toBe("idle");
 			},
 		));
@@ -45,7 +47,7 @@ describe("Execution control", () => {
 		withPausedSession("test-exec-step-over", "tests/fixtures/js/step-app.js", async (session) => {
 			const lineBefore = session.getStatus().pauseInfo?.line;
 			expect(lineBefore).toBeDefined();
-			await session.step("over");
+			await stepTo(session, "over");
 			expect(session.sessionState).toBe("paused");
 			expect(session.getStatus().pauseInfo?.line).toBeGreaterThan(lineBefore!);
 		}));
@@ -54,14 +56,14 @@ describe("Execution control", () => {
 		withPausedSession("test-exec-step-into", "tests/fixtures/js/step-app.js", async (session) => {
 			let currentLine = session.getStatus().pauseInfo?.line ?? 0;
 			while (currentLine < 10 && session.sessionState === "paused") {
-				await session.step("over");
+				await stepTo(session, "over");
 				currentLine = session.getStatus().pauseInfo?.line ?? currentLine;
 			}
 			expect(currentLine).toBe(10);
-			await session.step("into");
+			await stepTo(session, "into");
 			let line = session.getStatus().pauseInfo?.line;
 			if (line !== undefined && line >= 10) {
-				await session.step("into");
+				await stepTo(session, "into");
 				line = session.getStatus().pauseInfo?.line;
 			}
 			expect(line).toBeDefined();
@@ -72,16 +74,16 @@ describe("Execution control", () => {
 		withPausedSession("test-exec-step-out", "tests/fixtures/js/step-app.js", async (session) => {
 			let currentLine = session.getStatus().pauseInfo?.line ?? 0;
 			while (currentLine < 10 && session.sessionState === "paused") {
-				await session.step("over");
+				await stepTo(session, "over");
 				currentLine = session.getStatus().pauseInfo?.line ?? currentLine;
 			}
-			await session.step("into");
+			await stepTo(session, "into");
 			const line = session.getStatus().pauseInfo?.line;
 			if (line !== undefined && line >= 10) {
-				await session.step("into");
+				await stepTo(session, "into");
 			}
 			expect(session.getStatus().pauseInfo?.line).toBeLessThan(10);
-			await session.step("out");
+			await stepTo(session, "out");
 			expect(session.sessionState).toBe("paused");
 			expect(session.getStatus().pauseInfo?.line).toBeGreaterThanOrEqual(10);
 		}));
