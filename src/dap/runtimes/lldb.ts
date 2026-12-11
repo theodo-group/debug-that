@@ -79,6 +79,17 @@ export const lldbConfig: DapRuntimeConfig = {
 			requestArgs: { program, args, cwd },
 		};
 	},
+	/**
+	 * A running process, by pid, or by the path of its executable. This is how
+	 * the native side of a process of another runtime is debugged: the C++ of
+	 * a running node, an addon, the interpreter under a Python program.
+	 */
+	attach(target: string): DapConnectPlan {
+		return {
+			connector: new SpawnAdapterConnector([findLldbDap()]),
+			requestArgs: /^\d+$/.test(target) ? { pid: Number(target) } : { program: target },
+		};
+	},
 };
 
 export const codelldbConfig: DapRuntimeConfig = {

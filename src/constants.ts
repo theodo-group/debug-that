@@ -43,6 +43,9 @@ export const SPAWN_POLL_INTERVAL_MS = 50;
 /** Max number of internal bootstrap pauses to skip (Node.js v24+ --inspect-brk). */
 export const MAX_INTERNAL_PAUSE_SKIPS = 5;
 
+/** How far below a source line without code (a type, a comment) a breakpoint looks for one with code */
+export const MAX_SOURCE_LINE_SLIDE = 100;
+
 /** Default timeout for waitForState polling. */
 export const STATE_WAIT_TIMEOUT_MS = 5_000;
 

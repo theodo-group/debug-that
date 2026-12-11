@@ -19,7 +19,7 @@ import type {
 	SourceOptions,
 } from "../session/session.ts";
 import type { LaunchResult, SessionStatus, StateOptions, StateSnapshot } from "../session/types.ts";
-import { UserError } from "../util/user-error.ts";
+import { alreadyAt, UserError } from "../util/user-error.ts";
 import { DapClient } from "./client.ts";
 import { type CanonicalRuntime, getRuntimeConfig, resolveRuntime } from "./runtimes/index.ts";
 import type { DapConnectPlan, DapRuntimeConfig } from "./runtimes/types.ts";
@@ -89,6 +89,12 @@ export class DapSession extends BaseSession {
 	private _isAttached = false; // true if session was created via attach (not launch)
 	private _threadId = 1; // Most adapters use thread 1; updated on "stopped" event
 	private _stackFrames: DapStackFrame[] = [];
+	/**
+	 * Text the adapter writes itself for code without a file (the
+	 * disassembly of a function without debug info), by the name it shows
+	 * in a frame: the number the adapter serves it under.
+	 */
+	private adapterSources = new Map<string, number>();
 	private adapterCapabilities: DebugProtocol.Capabilities = {};
 	/** Human-readable description of the current transport (e.g. `tcp(127.0.0.1:5678)`). */
 	private _transportDescription: string | null = null;
@@ -206,7 +212,10 @@ export class DapSession extends BaseSession {
 		}
 
 		if (!this._runtimeConfig.attach) {
-			throw new Error(`Runtime "${this._runtime}" does not support attach`);
+			throw new UserError(
+				`Runtime "${this._runtime}" does not attach to a running program`,
+				`dbg launch --runtime ${this._runtime} <program>`,
+			);
 		}
 		this._isAttached = true;
 
@@ -340,6 +349,13 @@ export class DapSession extends BaseSession {
 		this.requirePaused();
 		const command = mode === "into" ? "stepIn" : mode === "out" ? "stepOut" : "next";
 		const thread = { threadId: this._threadId };
+		// Adapters fail this one without a word (lldb-dap: "unknown error")
+		if (mode === "out" && this._stackFrames.length === 1) {
+			throw new UserError(
+				"Nothing to step out to: this is the outermost frame",
+				"dbg continue, or dbg step over",
+			);
+		}
 		await this.resume(command, thread, options.waitForStop === false ? undefined : options);
 	}
 
@@ -389,6 +405,12 @@ export class DapSession extends BaseSession {
 
 		// Resolve short filenames (e.g. "User.java") to full paths via sourcePaths
 		file = this.resolveSourceFile(file);
+
+		// One breakpoint per spot, as on the JavaScript engines
+		const holder = this.breakpoints.find(
+			(bp) => bp.kind === "file" && bp.file === file && bp.line === line,
+		);
+		if (holder) throw alreadyAt(holder, file, line);
 
 		const entry: DapFileBreakpoint = {
 			kind: "file",
@@ -728,10 +750,23 @@ export class DapSession extends BaseSession {
 		}
 
 		let content: string;
-		try {
-			content = await Bun.file(file).text();
-		} catch {
-			throw new Error(`Cannot read source file: ${file}`);
+		const sourceReference = this.adapterSources.get(file);
+		if (sourceReference !== undefined && this.dap) {
+			// No file: what the adapter shows for it, e.g. the function's disassembly
+			const body = (await this.dap.send("source", {
+				source: { sourceReference },
+				sourceReference,
+			})) as DebugProtocol.SourceResponse["body"];
+			content = body.content;
+		} else {
+			try {
+				content = await Bun.file(file).text();
+			} catch {
+				throw new UserError(
+					`Cannot read source file: ${file}`,
+					"dbg stack to see where the program is",
+				);
+			}
 		}
 
 		const allLines = content.split("\n");
@@ -1300,13 +1335,13 @@ export class DapSession extends BaseSession {
 			});
 			if (stop !== this.stopCount) return; // Moved on meanwhile
 
-			this._stackFrames = body.stackFrames.map((f) => ({
-				id: f.id,
-				name: f.name,
-				file: f.source?.path ?? f.source?.name,
-				line: f.line,
-				column: f.column,
-			}));
+			this._stackFrames = body.stackFrames.map((f) => {
+				const file = f.source?.path ?? f.source?.name;
+				if (file && f.source?.sourceReference) {
+					this.adapterSources.set(file, f.source.sourceReference);
+				}
+				return { id: f.id, name: f.name, file, line: f.line, column: f.column };
+			});
 
 			// Update pauseInfo with top-of-stack location
 			const topFrame = this._stackFrames[0];

@@ -28,3 +28,16 @@ export const NO_SUCH_SCRIPT = "dbg scripts to list the loaded ones";
 
 /** What to do with a ref nothing knows */
 export const STALE_REF = "dbg vars, dbg stack or dbg break-ls for current refs";
+
+/** A second breakpoint on a spot one holds: which one, whose, and how to change it */
+export function alreadyAt(
+	holder: { ref: string; owner?: string },
+	file: string,
+	line: number,
+): UserError {
+	const whose = holder.owner === "ide" ? ", set in the IDE" : "";
+	return new UserError(
+		`${holder.ref} is already at ${file}:${line}${whose}`,
+		`dbg break-rm ${holder.ref}, then set it again to change it`,
+	);
+}

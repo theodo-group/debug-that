@@ -15,6 +15,22 @@ describe("a second breakpoint on a spot", () => {
 		}));
 });
 
+describe("a second breakpoint waiting for the same line", () => {
+	test("is refused: a file not loaded yet takes one per line too", () =>
+		withPausedSession(
+			"test-break-waiting-twice",
+			"tests/fixtures/js/cjs-load.js",
+			async (session) => {
+				const file = "tests/fixtures/js/cjs-target.cjs";
+				const bp = await session.setBreakpoint(file, 2);
+				expect(bp.pending).toBe(true);
+				await expect(session.setBreakpoint(file, 2)).rejects.toThrow(`${bp.ref} is already at`);
+				await expect(session.setLogpoint(file, 2, "x")).rejects.toThrow(`${bp.ref} is already at`);
+				expect(session.listBreakpoints().map((b) => b.ref)).toEqual([bp.ref]);
+			},
+		));
+});
+
 describe("break-toggle", () => {
 	test("toggle disables and re-enables a breakpoint", () =>
 		withPausedSession("test-break-toggle", "tests/fixtures/js/simple-app.js", async (session) => {

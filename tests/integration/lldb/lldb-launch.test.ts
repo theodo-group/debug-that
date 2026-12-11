@@ -81,6 +81,24 @@ describe.skipIf(!HAS_LLDB)("LLDB debugging", () => {
 			expect(names).toContain("y");
 		}));
 
+	test("a second breakpoint on a line is refused with the ref that holds it", () =>
+		withDapSession("lldb-test-occupied", async (session) => {
+			await session.launch([HELLO_BINARY], { brk: true });
+			const bp = await session.setBreakpoint(HELLO_SOURCE, 5);
+			await expect(session.setBreakpoint(HELLO_SOURCE, 5)).rejects.toThrow(
+				`${bp.ref} is already at`,
+			);
+			expect(session.listBreakpoints().length).toBe(1);
+		}));
+
+	test("stepping out of the outermost frame says so, instead of the adapter's error", () =>
+		withDapSession("lldb-test-step-out-top", async (session) => {
+			// Stopped on entry, in the loader: one frame
+			await session.launch([HELLO_BINARY], { brk: true });
+			await expect(session.step("out")).rejects.toThrow("outermost frame");
+			expect(session.getStatus().state).toBe("paused");
+		}));
+
 	test("getStack shows main", () =>
 		withDapSession("lldb-test-stack", async (session) => {
 			await launchAtMain(session);

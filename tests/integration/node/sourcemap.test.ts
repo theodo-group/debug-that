@@ -22,6 +22,21 @@ describe("Source map integration", () => {
 			expect(session.sessionState).toBe("paused");
 		}));
 
+	test("a breakpoint on a line the compiler left nothing for takes the next line with code", () =>
+		withPausedSession("test-sm-slide", "tests/fixtures/ts/dist/app.js", async (session) => {
+			// Line 3 is a field of an interface: the first code below it is greet(), on line 7
+			const bp = await session.setBreakpoint("app.ts", 3);
+			expect(bp.location.url).toContain("app.ts");
+			expect(bp.location.line).toBe(7);
+		}));
+
+	test("a breakpoint below the last line with code is refused, not set in the compiled file", () =>
+		withPausedSession("test-sm-nocode", "tests/fixtures/ts/dist/app.js", async (session) => {
+			await expect(session.setBreakpoint("app.ts", 400)).rejects.toThrow("No code at app.ts:400");
+			await expect(session.setLogpoint("app.ts", 400, "x")).rejects.toThrow("No code at");
+			expect(session.listBreakpoints()).toEqual([]);
+		}));
+
 	test("getSource shows original TypeScript source with type annotations", () =>
 		withPausedSession("test-sm-source", "tests/fixtures/ts/dist/app.js", async (session) => {
 			const source = await session.getSource({ file: "app.ts", all: true });
