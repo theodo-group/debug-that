@@ -1,3 +1,4 @@
+import { readlinkSync } from "node:fs";
 import * as net from "node:net";
 import { basename } from "node:path";
 import { UserError } from "../util/user-error.ts";
@@ -47,6 +48,12 @@ export function pidOf(target: string): number | null {
 
 /** The executable a process runs; null when there is no such process */
 export function commandOf(pid: number): string | null {
+	// Linux's `comm` is the main thread's name, and Node.js names its own "MainThread"
+	try {
+		return readlinkSync(`/proc/${pid}/exe`);
+	} catch {
+		// No /proc (macOS), or another user's process: ps knows
+	}
 	const result = Bun.spawnSync(["ps", "-o", "comm=", "-p", String(pid)], { stderr: "ignore" });
 	const command = result.stdout.toString().trim();
 	return result.exitCode === 0 && command ? command : null;
