@@ -21,8 +21,10 @@ describe.skipIf(!CAN_ATTACH)("LLDB attach", () => {
 			await session.setFunctionBreakpoint("uv__run_timers");
 			await session.waitUntilStopped({ timeoutMs: 10_000, throwOnTimeout: true });
 			expect(session.getStatus().state).toBe("paused");
-			const snapshot = await session.buildState({ stack: true });
+			const snapshot = await session.buildState({ stack: true, code: true });
 			expect(snapshot.stack?.[0]?.functionName).toContain("uv__run_timers");
+			// node ships without debug info: the source is the function's disassembly
+			expect(snapshot.source?.lines?.[0]?.text).toMatch(/^0x[0-9a-f]+: /);
 		} finally {
 			await session.stop();
 		}

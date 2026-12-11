@@ -89,6 +89,12 @@ export class DapSession extends BaseSession {
 	private _isAttached = false; // true if session was created via attach (not launch)
 	private _threadId = 1; // Most adapters use thread 1; updated on "stopped" event
 	private _stackFrames: DapStackFrame[] = [];
+	/**
+	 * Text the adapter writes itself for code without a file (the
+	 * disassembly of a function without debug info), by the name it shows
+	 * in a frame: the number the adapter serves it under.
+	 */
+	private adapterSources = new Map<string, number>();
 	private adapterCapabilities: DebugProtocol.Capabilities = {};
 	/** Human-readable description of the current transport (e.g. `tcp(127.0.0.1:5678)`). */
 	private _transportDescription: string | null = null;
@@ -744,10 +750,23 @@ export class DapSession extends BaseSession {
 		}
 
 		let content: string;
-		try {
-			content = await Bun.file(file).text();
-		} catch {
-			throw new Error(`Cannot read source file: ${file}`);
+		const sourceReference = this.adapterSources.get(file);
+		if (sourceReference !== undefined && this.dap) {
+			// No file: what the adapter shows for it, e.g. the function's disassembly
+			const body = (await this.dap.send("source", {
+				source: { sourceReference },
+				sourceReference,
+			})) as DebugProtocol.SourceResponse["body"];
+			content = body.content;
+		} else {
+			try {
+				content = await Bun.file(file).text();
+			} catch {
+				throw new UserError(
+					`Cannot read source file: ${file}`,
+					"dbg stack to see where the program is",
+				);
+			}
 		}
 
 		const allLines = content.split("\n");
@@ -1316,13 +1335,13 @@ export class DapSession extends BaseSession {
 			});
 			if (stop !== this.stopCount) return; // Moved on meanwhile
 
-			this._stackFrames = body.stackFrames.map((f) => ({
-				id: f.id,
-				name: f.name,
-				file: f.source?.path ?? f.source?.name,
-				line: f.line,
-				column: f.column,
-			}));
+			this._stackFrames = body.stackFrames.map((f) => {
+				const file = f.source?.path ?? f.source?.name;
+				if (file && f.source?.sourceReference) {
+					this.adapterSources.set(file, f.source.sourceReference);
+				}
+				return { id: f.id, name: f.name, file, line: f.line, column: f.column };
+			});
 
 			// Update pauseInfo with top-of-stack location
 			const topFrame = this._stackFrames[0];
