@@ -235,6 +235,24 @@ CLI (stateless)  -->  Unix socket IPC  -->  Daemon (per session)
                           V8/JSC Inspector
 ```
 
-The daemon manages two session types:
+The daemon manages two session types, and serves the one it holds to IDEs over DAP (`src/bridge/`):
 - **DebugSession** (CDP) — for JavaScript runtimes (Node.js, Bun). Uses `RuntimeAdapter` to handle protocol differences between V8 and JSC.
 - **DapSession** (DAP) — for native debuggers (LLDB, etc.). Communicates with a debug adapter over stdin/stdout using the Debug Adapter Protocol.
+
+## VS Code: debug together with your agent
+
+[![Install in VS Code](https://img.shields.io/badge/VS%20Code-Install%20the%20extension-007ACC)](https://marketplace.visualstudio.com/items?itemName=theodo-group.debug-that)
+[![Open VSX](https://img.shields.io/badge/Cursor%20%C2%B7%20Windsurf-Open%20VSX-C160EF)](https://open-vsx.org/extension/theodo-group/debug-that)
+
+<!-- video: the agent and VS Code on the same session -->
+
+```bash
+npm install -g debug-that
+code --install-extension theodo-group.debug-that
+
+dbg launch --brk node src/app.js   # the agent starts debugging
+                                   # you: click "Agent: default" in VS Code's status bar
+dbg break src/app.js:42            # the breakpoint shows in your gutter
+dbg continue                       # your editor follows to the stop
+dbg break-ls                       # lists the breakpoints you set in the editor too
+```

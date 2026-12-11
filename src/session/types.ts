@@ -8,6 +8,8 @@ export interface SourceLocation {
 	file: string;
 	line: number;
 	column?: number;
+	/** The file in full, when `file` names it relative to its script ("../src/app.ts") */
+	path?: string;
 }
 
 /** Runtime location in the generated file. Lines are 1-based (converted to 0-based at CDP boundary). */
@@ -75,6 +77,8 @@ export interface ConsoleMessage {
 	level: string; // "log" | "warn" | "error" | "info" | "debug" | "trace"
 	text: string;
 	args?: string[]; // formatted args
+	/** As the program printed it, strings without quotes; text when the same */
+	printed?: string;
 	url?: string;
 	line?: number;
 }
@@ -120,4 +124,8 @@ export interface SessionStatus {
 	uptime: number;
 	scriptCount: number;
 	lastException?: { text: string; description?: string };
+	/** Unix socket path where the daemon serves DAP for IDE frontends (VS Code). */
+	dapSocket?: string;
+	/** Whether an IDE frontend is currently connected to the DAP socket. */
+	ideConnected?: boolean;
 }

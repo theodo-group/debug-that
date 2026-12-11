@@ -15,5 +15,19 @@
                 "default",
             ]
         },
+        {
+            "type": "debug-that",
+            "request": "attach",
+            "name": "Debug with agent (session default)",
+            "session": "default"
+        },
+        {
+            "type": "debug-that",
+            "request": "launch",
+            "name": "Launch co-debug.js with agent (session default)",
+            "session": "default",
+            "command": ["node", "${workspaceFolder}/tests/fixtures/js/co-debug.js"],
+            "stopOnEntry": true
+        }
     ]
 }

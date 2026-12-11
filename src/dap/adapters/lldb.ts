@@ -2,7 +2,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { $ } from "bun";
 import { UserError } from "../../util/user-error.ts";
-import { getManagedAdaptersDir } from "../session.ts";
+import { getManagedAdaptersDir } from "../adapters-dir.ts";
 import type { AdapterInstaller } from "./types.ts";
 
 const LLVM_VERSION = "19.1.7";

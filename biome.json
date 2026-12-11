@@ -29,7 +29,7 @@
 		}
 	},
 	"files": {
-		"includes": ["src/**", "tests/**"]
+		"includes": ["src/**", "tests/**", "vscode-extension/src/**", "vscode-extension/test/**"]
 	},
 	"overrides": [
 		{

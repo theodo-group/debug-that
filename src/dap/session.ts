@@ -7,9 +7,13 @@ import {
 } from "../constants.ts";
 import { ensureSocketDir, getLogPath } from "../daemon/paths.ts";
 import { createLogger, type Logger } from "../logger/index.ts";
+import type { Owned, RefTable } from "../refs/ref-table.ts";
 import { BaseSession, type WaitForStopOptions } from "../session/base-session.ts";
 import type {
+	BreakpointListItem,
 	PendingConfig,
+	RefScope,
+	ScopeEntry,
 	SessionFeatures,
 	SourceMapReport,
 	SourceOptions,
@@ -20,13 +24,7 @@ import { DapClient } from "./client.ts";
 import { type CanonicalRuntime, getRuntimeConfig, resolveRuntime } from "./runtimes/index.ts";
 import type { DapConnectPlan, DapRuntimeConfig } from "./runtimes/types.ts";
 
-/** Directory where managed adapter binaries are stored. */
-export function getManagedAdaptersDir(): string {
-	const home = process.env.HOME ?? process.env.USERPROFILE ?? "/tmp";
-	return join(home, ".debug-that", "adapters");
-}
-
-interface DapBreakpointBase {
+interface DapBreakpointBase extends Owned {
 	ref: string;
 	condition?: string;
 	hitCondition?: string;
@@ -106,7 +104,11 @@ export class DapSession extends BaseSession {
 	// Promise that resolves when the adapter stops (for step/continue/pause)
 	private stoppedWaiter: { resolve: () => void; reject: (e: Error) => void } | null = null;
 	// Deduplicates concurrent fetchStackTrace calls
-	private _stackFetchPromise: Promise<void> | null = null;
+	private _stackFetch: { stop: number; promise: Promise<void> } | null = null;
+	/** Counts stops, so that a stop announced once its stack is read is still the current one */
+	private stopCount = 0;
+	/** Whether observers were told the target ended, so they are told once */
+	private endAnnounced = false;
 
 	readonly features: SessionFeatures;
 
@@ -194,6 +196,7 @@ export class DapSession extends BaseSession {
 			result.pauseInfo = this.pauseInfo;
 		}
 
+		this.events.emit("started", undefined);
 		return result;
 	}
 
@@ -218,6 +221,7 @@ export class DapSession extends BaseSession {
 			this.state = "running";
 		}
 
+		this.events.emit("started", undefined);
 		return { wsUrl: this.buildWsUrl(target) };
 	}
 
@@ -236,6 +240,7 @@ export class DapSession extends BaseSession {
 	): Promise<void> {
 		const transport = await plan.connector.connect();
 		this.dap = new DapClient(transport, this.logger);
+		this.endAnnounced = false;
 		this._transportDescription = plan.connector.describe();
 		this.setupEventHandlers();
 
@@ -288,6 +293,7 @@ export class DapSession extends BaseSession {
 	}
 
 	async stop(): Promise<void> {
+		this.announceEnded({});
 		if (this.dap) {
 			try {
 				// For attached sessions, don't terminate the debuggee
@@ -304,6 +310,7 @@ export class DapSession extends BaseSession {
 		this._stackFrames = [];
 		this._isAttached = false;
 		this.breakpoints = [];
+		this.notifyBreakpointsChanged();
 	}
 
 	// ── Execution control ─────────────────────────────────────────────
@@ -358,10 +365,12 @@ export class DapSession extends BaseSession {
 		args: Record<string, unknown>,
 		waitFor?: WaitForStopOptions,
 	): Promise<void> {
+		const wasPaused = this.state === "paused";
 		this.state = "running";
 		this.pauseInfo = null;
 		this._stackFrames = [];
 		this.refs.clearVolatile();
+		if (wasPaused) this.events.emit("resumed", undefined);
 
 		const waiter = waitFor ? this.waitUntilStopped(waitFor) : Promise.resolve();
 		await this.client.send(command, args);
@@ -374,7 +383,7 @@ export class DapSession extends BaseSession {
 	async setBreakpoint(
 		file: string,
 		line: number,
-		options?: { condition?: string; hitCount?: number; urlRegex?: string; column?: number },
+		options?: { condition?: string; hitCount?: number; urlRegex?: string; column?: number } & Owned,
 	): Promise<{ ref: string; location: { url: string; line: number; column?: number } }> {
 		this.requireConnected();
 
@@ -388,6 +397,7 @@ export class DapSession extends BaseSession {
 			line,
 			condition: options?.condition,
 			hitCondition: options?.hitCount ? String(options.hitCount) : undefined,
+			owner: options?.owner,
 			verified: false,
 		};
 
@@ -403,6 +413,7 @@ export class DapSession extends BaseSession {
 
 		// Send full set of breakpoints for this file to adapter
 		await this.syncFileBreakpoints(file);
+		this.notifyBreakpointsChanged();
 
 		return {
 			ref,
@@ -427,6 +438,7 @@ export class DapSession extends BaseSession {
 		} else {
 			await this.syncFunctionBreakpoints();
 		}
+		this.notifyBreakpointsChanged();
 	}
 
 	async removeAllBreakpoints(): Promise<void> {
@@ -458,23 +470,25 @@ export class DapSession extends BaseSession {
 		if (hadFunctionBps) {
 			await this.client.send("setFunctionBreakpoints", { breakpoints: [] });
 		}
+		this.notifyBreakpointsChanged();
 	}
 
 	/** DAP breakpoints are always bound — the pending filter is ignored. */
-	listBreakpoints(_options?: { pending?: boolean }): Array<{
-		ref: string;
-		type: "BP" | "LP";
-		url: string;
-		line: number;
-		condition?: string;
-	}> {
-		return this.breakpoints.map((bp) => ({
-			ref: bp.ref,
-			type: "BP" as const,
-			url: bp.kind === "file" ? bp.file : bp.name,
-			line: bp.kind === "file" ? (bp.actualLine ?? bp.line) : 0,
-			condition: bp.condition,
-		}));
+	listBreakpoints(_options?: { pending?: boolean }): BreakpointListItem[] {
+		return this.breakpoints.map((bp) => {
+			const item: BreakpointListItem = {
+				ref: bp.ref,
+				type: "BP",
+				url: bp.kind === "file" ? bp.file : bp.name,
+				line: bp.kind === "file" ? (bp.actualLine ?? bp.line) : 0,
+			};
+			if (bp.kind === "function") item.fn = bp.name;
+			if (bp.owner) item.owner = bp.owner;
+			if (bp.condition) item.condition = bp.condition;
+			const hitCount = bp.hitCondition ? parseInt(bp.hitCondition, 10) : Number.NaN;
+			if (!Number.isNaN(hitCount)) item.hitCount = hitCount;
+			return item;
+		});
 	}
 
 	/**
@@ -483,7 +497,7 @@ export class DapSession extends BaseSession {
 	 */
 	async setFunctionBreakpoint(
 		name: string,
-		options?: { condition?: string; hitCount?: number; log?: string; byName?: boolean },
+		options?: { condition?: string; hitCount?: number; log?: string; byName?: boolean } & Owned,
 	): Promise<{ ref: string }> {
 		this.requireConnected();
 		if (options?.log !== undefined) {
@@ -499,6 +513,7 @@ export class DapSession extends BaseSession {
 			name,
 			condition: options?.condition,
 			hitCondition: options?.hitCount ? String(options.hitCount) : undefined,
+			owner: options?.owner,
 			verified: false,
 		};
 
@@ -508,6 +523,7 @@ export class DapSession extends BaseSession {
 		entry.ref = ref;
 
 		await this.syncFunctionBreakpoints();
+		this.notifyBreakpointsChanged();
 		return { ref };
 	}
 
@@ -539,23 +555,24 @@ export class DapSession extends BaseSession {
 
 	async eval(
 		expression: string,
-		options: { frame?: string } = {},
+		options: { frame?: string; context?: "repl" | "watch" | "hover" } & RefScope = {},
 	): Promise<{ ref: string; type: string; value: string; objectId?: string }> {
 		this.requireConnected();
 		this.requirePaused();
 		await this.ensureStack();
 
-		const frameId = this.resolveFrameId(options.frame);
+		const refs = options.refs ?? this.refs;
+		const frameId = this.resolveFrameId(options.frame, refs);
 
 		const body = await this.client.send("evaluate", {
 			expression,
 			frameId,
-			context: "repl",
+			context: options.context ?? "repl",
 		});
 
 		const remoteId =
 			body.variablesReference > 0 ? String(body.variablesReference) : `eval:${Date.now()}`;
-		const ref = this.refs.addVar(remoteId, expression);
+		const ref = refs.addVar(remoteId, expression);
 
 		return {
 			ref,
@@ -566,13 +583,14 @@ export class DapSession extends BaseSession {
 	}
 
 	async getVars(
-		options: { frame?: string; names?: string[]; allScopes?: boolean } = {},
+		options: { frame?: string; names?: string[]; allScopes?: boolean } & RefScope = {},
 	): Promise<Array<{ ref: string; name: string; type: string; value: string }>> {
 		this.requireConnected();
 		this.requirePaused();
 		await this.ensureStack();
 
-		const frameId = this.resolveFrameId(options.frame);
+		const refs = options.refs ?? this.refs;
+		const frameId = this.resolveFrameId(options.frame, refs);
 
 		// Get scopes for the frame
 		const { scopes } = await this.client.send("scopes", { frameId });
@@ -594,7 +612,7 @@ export class DapSession extends BaseSession {
 
 				const remoteId =
 					v.variablesReference > 0 ? String(v.variablesReference) : `var:${v.name}:${Date.now()}`;
-				const ref = this.refs.addVar(remoteId, v.name);
+				const ref = refs.addVar(remoteId, v.name);
 				result.push({
 					ref,
 					name: v.name,
@@ -609,7 +627,7 @@ export class DapSession extends BaseSession {
 
 	async getProps(
 		ref: string,
-		_options: { own?: boolean; internal?: boolean; depth?: number } = {},
+		options: { own?: boolean; internal?: boolean; depth?: number } & RefScope = {},
 	): Promise<
 		Array<{
 			ref?: string;
@@ -621,7 +639,8 @@ export class DapSession extends BaseSession {
 	> {
 		this.requireConnected();
 
-		const remoteId = this.refs.resolveId(ref);
+		const refs = options.refs ?? this.refs;
+		const remoteId = refs.resolveId(ref);
 		if (!remoteId) {
 			throw new Error(`Unknown ref: ${ref}`);
 		}
@@ -636,8 +655,7 @@ export class DapSession extends BaseSession {
 		return variables.map((v) => {
 			const childRemoteId =
 				v.variablesReference > 0 ? String(v.variablesReference) : `prop:${v.name}:${Date.now()}`;
-			const childRef =
-				v.variablesReference > 0 ? this.refs.addVar(childRemoteId, v.name) : undefined;
+			const childRef = v.variablesReference > 0 ? refs.addVar(childRemoteId, v.name) : undefined;
 			return {
 				ref: childRef,
 				name: v.name,
@@ -648,7 +666,26 @@ export class DapSession extends BaseSession {
 		});
 	}
 
-	getStack(options: { asyncDepth?: number; generated?: boolean; filter?: string } = {}): Array<{
+	async getScopes(options: { frame?: string } & RefScope = {}): Promise<ScopeEntry[]> {
+		this.requireConnected();
+		this.requirePaused();
+		await this.ensureStack();
+
+		const refs = options.refs ?? this.refs;
+		const { scopes } = await this.client.send("scopes", {
+			frameId: this.resolveFrameId(options.frame, refs),
+		});
+		return scopes.map((scope) => ({
+			ref: refs.addObject(String(scope.variablesReference), scope.name),
+			name: scope.name,
+			kind: scope.presentationHint ?? scope.name,
+			expensive: scope.expensive,
+		}));
+	}
+
+	getStack(
+		options: { asyncDepth?: number; generated?: boolean; filter?: string } & RefScope = {},
+	): Array<{
 		ref: string;
 		functionName: string;
 		file: string;
@@ -656,8 +693,9 @@ export class DapSession extends BaseSession {
 		column?: number;
 	}> {
 		// Return cached stack frames from last stopped event
+		const refs = options.refs ?? this.refs;
 		const frames = this._stackFrames.map((frame) => {
-			const ref = this.refs.addFrame(String(frame.id), frame.name);
+			const ref = refs.addFrame(String(frame.id), frame.name);
 			return {
 				ref,
 				functionName: frame.name,
@@ -875,7 +913,7 @@ export class DapSession extends BaseSession {
 		}
 
 		// Refresh stack and check for obsolete frames (frames in redefined classes)
-		this._stackFetchPromise = null; // force refresh
+		this._stackFetch = null; // force refresh
 		await this.ensureStack();
 		const obsoleteFrames = this._stackFrames.filter((f) =>
 			classes.some((cls) => f.name.startsWith(`${cls}.`)),
@@ -901,13 +939,13 @@ export class DapSession extends BaseSession {
 	async setVariable(
 		varName: string,
 		value: string,
-		options: { frame?: string } = {},
+		options: { frame?: string } & RefScope = {},
 	): Promise<{ name: string; newValue: string; type: string }> {
 		this.requireConnected();
 		this.requirePaused();
 		await this.ensureStack();
 
-		const frameId = this.resolveFrameId(options.frame);
+		const frameId = this.resolveFrameId(options.frame, options.refs);
 		// Get the scopes to find the variable
 		const { scopes } = await this.client.send("scopes", { frameId });
 
@@ -1153,28 +1191,35 @@ export class DapSession extends BaseSession {
 			this.pauseInfo = {
 				reason: event.reason,
 			};
+			const stop = ++this.stopCount;
 
-			if (this.stoppedWaiter) {
-				// Waiter exists: caller (continue/step/pause) will fetch stack after resolve
-				this.stoppedWaiter.resolve();
-				this.stoppedWaiter = null;
-			} else {
-				// No waiter: external polling will see paused state, eagerly fetch stack
-				this.fetchStackTrace().catch(() => {});
-			}
+			// Read the stack now, waited on or not: a caller (continue/step/pause)
+			// that fetches it after its waiter resolves joins this same fetch
+			const stack = this.fetchStackTrace();
+			this.stoppedWaiter?.resolve();
+			this.stoppedWaiter = null;
+			// Observers are told once the stack is there to read
+			stack
+				.catch(() => {})
+				.then(() => {
+					if (stop === this.stopCount && this.pauseInfo) this.events.emit("paused", this.pauseInfo);
+				});
 		});
 
 		dap.on("continued", (_body: unknown) => {
+			const wasRunning = this.state === "running";
 			this.state = "running";
 			this.pauseInfo = null;
 			this._stackFrames = [];
 			this.refs.clearVolatile();
+			if (!wasRunning) this.events.emit("resumed", undefined);
 		});
 
 		dap.on("terminated", (_body: unknown) => {
 			this.state = "idle";
 			this.pauseInfo = null;
 			this._stackFrames = [];
+			this.announceEnded({});
 
 			// Resolve any waiting promise — the caller checks isPaused() to
 			// distinguish normal completion from unexpected termination.
@@ -1182,9 +1227,11 @@ export class DapSession extends BaseSession {
 			this.stoppedWaiter = null;
 		});
 
-		dap.on("exited", (_body: unknown) => {
+		dap.on("exited", (body: unknown) => {
 			this.state = "idle";
 			this.pauseInfo = null;
+			const exitCode = (body as { exitCode?: number } | undefined)?.exitCode;
+			this.announceEnded(exitCode === undefined ? {} : { exitCode });
 
 			this.stoppedWaiter?.resolve();
 			this.stoppedWaiter = null;
@@ -1219,21 +1266,30 @@ export class DapSession extends BaseSession {
 		});
 	}
 
+	private announceEnded(ended: { exitCode?: number }): void {
+		if (this.endAnnounced || !this.dap) return;
+		this.endAnnounced = true;
+		this.events.emit("ended", ended);
+	}
+
 	private async fetchStackTrace(): Promise<void> {
-		// Deduplicate: if a fetch is already in progress, just await it
-		if (this._stackFetchPromise) {
-			await this._stackFetchPromise;
+		// Deduplicate: a fetch in progress for this same stop is joined; one for an
+		// earlier stop is not, its frames are gone
+		const stop = this.stopCount;
+		if (this._stackFetch?.stop === stop) {
+			await this._stackFetch.promise;
 			return;
 		}
-		this._stackFetchPromise = this._fetchStackTraceImpl();
+		const promise = this._fetchStackTraceImpl(stop);
+		this._stackFetch = { stop, promise };
 		try {
-			await this._stackFetchPromise;
+			await promise;
 		} finally {
-			this._stackFetchPromise = null;
+			if (this._stackFetch?.promise === promise) this._stackFetch = null;
 		}
 	}
 
-	private async _fetchStackTraceImpl(): Promise<void> {
+	private async _fetchStackTraceImpl(stop: number): Promise<void> {
 		if (!this.dap || this.state !== "paused") return;
 
 		try {
@@ -1242,6 +1298,7 @@ export class DapSession extends BaseSession {
 				startFrame: 0,
 				levels: 50,
 			});
+			if (stop !== this.stopCount) return; // Moved on meanwhile
 
 			this._stackFrames = body.stackFrames.map((f) => ({
 				id: f.id,
@@ -1264,7 +1321,7 @@ export class DapSession extends BaseSession {
 		}
 	}
 
-	private resolveFrameId(frameRef?: string): number {
+	private resolveFrameId(frameRef?: string, refs: RefTable = this.refs): number {
 		if (!frameRef) {
 			// Default to top frame
 			const topFrame = this._stackFrames[0];
@@ -1274,7 +1331,7 @@ export class DapSession extends BaseSession {
 			return topFrame.id;
 		}
 
-		const remoteId = this.refs.resolveId(frameRef);
+		const remoteId = refs.resolveId(frameRef);
 		if (!remoteId) {
 			throw new Error(`Unknown frame ref: ${frameRef}`);
 		}

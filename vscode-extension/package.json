@@ -1,0 +1,249 @@
+{
+  "name": "debug-that",
+  "displayName": "debug-that: Debug with Your Agent",
+  "description": "Debug the same program as your AI agent: its breakpoints show in your editor, your steps show in its debugger.",
+  "version": "0.1.0",
+  "publisher": "theodo-group",
+  "license": "MIT",
+  "author": "Theodo Group",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/theodo-group/debug-that.git",
+    "directory": "vscode-extension"
+  },
+  "homepage": "https://github.com/theodo-group/debug-that/tree/main/vscode-extension#readme",
+  "bugs": "https://github.com/theodo-group/debug-that/issues",
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#1e1e1e",
+    "theme": "dark"
+  },
+  "keywords": [
+    "debug",
+    "debugger",
+    "ai",
+    "agent",
+    "dap",
+    "node",
+    "bun",
+    "lldb",
+    "python"
+  ],
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Debuggers",
+    "AI"
+  ],
+  "main": "./out/extension.js",
+  "activationEvents": [
+    "onDebugResolve:debug-that",
+    "onDebugDynamicConfigurations:debug-that",
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "debug-that.attach",
+        "title": "Debug with Agent\u2026",
+        "category": "debug-that",
+        "icon": "$(debug-alt)"
+      },
+      {
+        "command": "debug-that.openLog",
+        "title": "Open Session Log\u2026",
+        "category": "debug-that"
+      }
+    ],
+    "breakpoints": [
+      {
+        "language": "javascript"
+      },
+      {
+        "language": "typescript"
+      },
+      {
+        "language": "javascriptreact"
+      },
+      {
+        "language": "typescriptreact"
+      },
+      {
+        "language": "python"
+      },
+      {
+        "language": "c"
+      },
+      {
+        "language": "cpp"
+      },
+      {
+        "language": "rust"
+      },
+      {
+        "language": "swift"
+      },
+      {
+        "language": "java"
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "debug-that",
+        "label": "debug-that (with your agent)",
+        "languages": [
+          "javascript",
+          "typescript",
+          "javascriptreact",
+          "typescriptreact",
+          "python",
+          "c",
+          "cpp",
+          "rust",
+          "swift",
+          "java"
+        ],
+        "configurationAttributes": {
+          "attach": {
+            "properties": {
+              "session": {
+                "type": "string",
+                "default": "default",
+                "description": "The agent's session, as it names it: dbg --session <name>."
+              },
+              "waitForSession": {
+                "type": "boolean",
+                "default": true,
+                "description": "When nothing is being debugged in the session yet, wait for the agent to launch a program."
+              },
+              "target": {
+                "type": "string",
+                "description": "Attach the session to a program yourself: an inspector port or ws:// URL (Node.js, Bun), or a debug adapter address."
+              },
+              "runtime": {
+                "type": "string",
+                "description": "With target: the runtime, when debug-that cannot tell (node, bun, python, lldb, java)."
+              }
+            }
+          },
+          "launch": {
+            "required": [],
+            "properties": {
+              "session": {
+                "type": "string",
+                "default": "default",
+                "description": "The session the agent joins with dbg --session <name>."
+              },
+              "command": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The program and its arguments, e.g. [\"node\", \"src/app.js\"]."
+              },
+              "program": {
+                "type": "string",
+                "description": "Or the script to run, with runtimeExecutable and args."
+              },
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": [],
+                "description": "Arguments for program."
+              },
+              "runtimeExecutable": {
+                "type": "string",
+                "default": "node",
+                "description": "What runs program: node, bun, python3, ..."
+              },
+              "runtime": {
+                "type": "string",
+                "description": "The debug-that runtime, when the command does not tell (node, bun, python, lldb, java)."
+              },
+              "stopOnEntry": {
+                "type": "boolean",
+                "default": true,
+                "description": "Pause on the program's first line."
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "debug-that",
+            "request": "attach",
+            "name": "Debug with agent",
+            "session": "default"
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "debug-that: Debug with agent",
+            "description": "Join the program the agent debugs (dbg launch ...), or wait for it to start one.",
+            "body": {
+              "type": "debug-that",
+              "request": "attach",
+              "name": "Debug with agent",
+              "session": "default"
+            }
+          },
+          {
+            "label": "debug-that: Launch, for the agent to join",
+            "description": "Start the program here; the agent joins with dbg --session <name>.",
+            "body": {
+              "type": "debug-that",
+              "request": "launch",
+              "name": "Launch with agent",
+              "session": "default",
+              "command": [
+                "node",
+                "^\"\\${workspaceFolder}/${1:src/index.js}\""
+              ],
+              "stopOnEntry": true
+            }
+          }
+        ]
+      }
+    ],
+    "configuration": {
+      "title": "debug-that",
+      "properties": {
+        "debug-that.command": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "The debug-that CLI, to start a session's daemon when none runs. Empty: `dbg` or `debug-that`, from the `PATH`, the workspace's `node_modules`, or where package managers install them."
+        },
+        "debug-that.args": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "Arguments before the CLI's own, e.g. `[\"run\", \"${workspaceFolder}/src/main.ts\"]` with `bun` as the command, to run debug-that from its sources."
+        },
+        "debug-that.statusBar": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the agent sessions this window is not debugging in the status bar."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "bun build ./src/extension.ts --outdir ./out --target node --format cjs --external vscode --sourcemap=linked",
+    "build:test": "bun build ./test/suite.ts --outdir ./out/test --target node --format cjs --external vscode",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "bun run build && bun run build:test && bun run test/run.ts",
+    "package": "bun build ./src/extension.ts --outdir ./out --target node --format cjs --external vscode && vsce package --no-dependencies --out debug-that.vsix"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "~1.90.0",
+    "@vscode/test-electron": "^3.1.0",
+    "@vscode/vsce": "^4.0.0",
+    "typescript": "^5.9.0"
+  }
+}

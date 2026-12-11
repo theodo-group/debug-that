@@ -1,4 +1,6 @@
+import type { BreakpointOwner, Owned, RefTable } from "../refs/ref-table.ts";
 import type { WaitForStopOptions } from "./base-session.ts";
+import type { SessionEvents } from "./events.ts";
 import type {
 	AttachResult,
 	ConsoleMessage,
@@ -74,6 +76,8 @@ export interface BreakpointListItem {
 	fn?: string;
 	/** How the breakpoint is held, when that matters to the user */
 	note?: string;
+	/** Set by the human in an IDE; absent on the agent's own */
+	owner?: BreakpointOwner;
 }
 
 export interface SourceOptions {
@@ -103,6 +107,16 @@ export interface VarEntry {
 	scope?: string;
 }
 
+/** A scope of a frame; its variables are the props of its ref */
+export interface ScopeEntry {
+	ref: string;
+	name: string;
+	/** As the engine calls it: local, closure, global, Locals, Registers, ... */
+	kind: string;
+	/** Holds many entries: read only when asked for */
+	expensive: boolean;
+}
+
 export interface PropEntry {
 	ref?: string;
 	name: string;
@@ -119,6 +133,8 @@ export interface StackFrameEntry {
 	line: number;
 	column?: number;
 	isAsync?: boolean;
+	/** The file in full, when `file` names it relative to its script ("../src/app.ts") */
+	path?: string;
 }
 
 export interface SourceResult {
@@ -176,6 +192,17 @@ export interface SourceMapReport {
 	maps: SourceMapInfo[];
 }
 
+// ── Ref scope ───────────────────────────────────────────────────────
+
+/**
+ * The table inspection names what it shows in: the session's own, which the
+ * CLI prints as @refs, unless another is given. An IDE passes its own, so
+ * that what it reads leaves the refs the agent was just shown as they are.
+ */
+export interface RefScope {
+	refs?: RefTable;
+}
+
 // ── Pending config ──────────────────────────────────────────────────
 // Config accumulated before a session is connected (e.g. remaps set before launch).
 // Each session type picks what it understands and ignores the rest.
@@ -191,6 +218,8 @@ export type ExceptionPauseMode = "all" | "uncaught" | "caught" | "none";
 
 export interface Session {
 	readonly features: SessionFeatures;
+	/** What happens to the target, as it happens */
+	readonly events: SessionEvents;
 
 	// ── Source maps ────────────────────────────────────────────────
 	sourceMapReport(file?: string): SourceMapReport;
@@ -208,7 +237,12 @@ export interface Session {
 	applyPendingConfig(config: PendingConfig): void;
 	getStatus(): SessionStatus;
 	stop(): Promise<void>;
-	restart(): Promise<LaunchResult>;
+	/**
+	 * Runs the launched program again from its start. Breakpoints and logpoints
+	 * stay, under their refs, and bind as the new run loads their files.
+	 * `brk` overrides, for this run, whether the launch pauses on entry.
+	 */
+	restart(options?: { brk?: boolean }): Promise<LaunchResult>;
 
 	// ── Execution control ─────────────────────────────────────────
 	continue(options?: WaitForStopOptions): Promise<void>;
@@ -231,7 +265,7 @@ export interface Session {
 			hitCount?: number;
 			urlRegex?: string;
 			column?: number;
-		},
+		} & Owned,
 	): Promise<BreakpointResult>;
 	removeBreakpoint(ref: string): Promise<void>;
 	removeAllBreakpoints(): Promise<void>;
@@ -246,7 +280,7 @@ export interface Session {
 		file: string,
 		line: number,
 		template: string,
-		options?: { condition?: string; maxEmissions?: number },
+		options?: { condition?: string; maxEmissions?: number } & Owned,
 	): Promise<BreakpointResult>;
 	setExceptionPause(mode: ExceptionPauseMode): Promise<void>;
 
@@ -259,20 +293,24 @@ export interface Session {
 			throwOnSideEffect?: boolean;
 			timeout?: number;
 			full?: boolean;
-		},
+			/** What the value is for, as DAP adapters format by it: repl (the default), watch, hover */
+			context?: "repl" | "watch" | "hover";
+		} & RefScope,
 	): Promise<EvalResult>;
-	getVars(options?: { frame?: string; names?: string[]; allScopes?: boolean }): Promise<VarEntry[]>;
+	getVars(
+		options?: { frame?: string; names?: string[]; allScopes?: boolean } & RefScope,
+	): Promise<VarEntry[]>;
 	getProps(
 		ref: string,
-		options?: { own?: boolean; internal?: boolean; depth?: number },
+		options?: { own?: boolean; internal?: boolean; depth?: number } & RefScope,
 	): Promise<PropEntry[]>;
+	/** The scopes of a frame, the top one by default, each a ref to read with getProps */
+	getScopes(options?: { frame?: string } & RefScope): Promise<ScopeEntry[]>;
 	getSource(options?: SourceOptions): Promise<SourceResult>;
 	getScripts(filter?: string): ScriptEntry[];
-	getStack(options?: {
-		asyncDepth?: number;
-		generated?: boolean;
-		filter?: string;
-	}): StackFrameEntry[];
+	getStack(
+		options?: { asyncDepth?: number; generated?: boolean; filter?: string } & RefScope,
+	): StackFrameEntry[];
 	searchInScripts(
 		query: string,
 		options?: {
@@ -290,7 +328,11 @@ export interface Session {
 	getExceptions(options?: { since?: number }): ExceptionEntry[];
 
 	// ── Mutation ──────────────────────────────────────────────────
-	setVariable(varName: string, value: string, options?: { frame?: string }): Promise<SetVarResult>;
+	setVariable(
+		varName: string,
+		value: string,
+		options?: { frame?: string } & RefScope,
+	): Promise<SetVarResult>;
 	setReturnValue(value: string): Promise<{ value: string; type: string }>;
 	hotpatch(
 		file: string,
@@ -308,7 +350,7 @@ export interface Session {
 	setExitPause?(enabled: boolean): Promise<void>;
 	setFunctionBreakpoint?(
 		name: string,
-		options?: { condition?: string; hitCount?: number; log?: string; byName?: boolean },
+		options?: { condition?: string; hitCount?: number; log?: string; byName?: boolean } & Owned,
 	): Promise<FunctionBreakpointResult>;
 	getModules?(filter?: string): Promise<ModuleEntry[]>;
 

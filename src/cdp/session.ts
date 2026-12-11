@@ -10,12 +10,15 @@ import { fromShortPath } from "../formatter/path.ts";
 import type { RemoteObject } from "../formatter/values.ts";
 import { formatValue } from "../formatter/values.ts";
 import { createLogger, type Logger } from "../logger/index.ts";
+import type { Owned, RefTable } from "../refs/ref-table.ts";
 import { BaseSession, type WaitForStopOptions } from "../session/base-session.ts";
 import type {
 	BreakpointListItem,
 	BreakpointResult,
 	EvalResult,
 	FunctionBreakpointResult,
+	RefScope,
+	ScopeEntry,
 	SessionFeatures,
 	SourceMapReport,
 	SourceOptions,
@@ -55,9 +58,11 @@ import {
 	listBreakpoints as listBreakpointsImpl,
 	removeAllBreakpoints as removeAllBreakpointsImpl,
 	removeBreakpoint as removeBreakpointImpl,
+	resumeBreakpoints,
 	setBreakpoint as setBreakpointImpl,
 	setExceptionPause as setExceptionPauseImpl,
 	setLogpoint as setLogpointImpl,
+	suspendBreakpoints,
 	toggleBreakpoint as toggleBreakpointImpl,
 } from "./session-breakpoints.ts";
 import {
@@ -70,6 +75,7 @@ import {
 import {
 	evalExpression,
 	getProps as getPropsImpl,
+	getScopes as getScopesImpl,
 	getScripts as getScriptsImpl,
 	getSource as getSourceImpl,
 	getStack as getStackImpl,
@@ -120,6 +126,14 @@ export class CdpSession extends BaseSession {
 	launchCommand: string[] | null = null;
 	readonly functionBreakpoints = new FunctionBreakpoints(this);
 	launchOptions: { brk?: boolean; port?: number } | null = null;
+	/** Whether observers were told the target ended, so they are told once */
+	private endAnnounced = false;
+	/** Connecting: the stops and resumes that bring the program to its entry are not told to observers */
+	private handshaking = false;
+	/** Settles when the restart under way has its next run; null when none is */
+	private restarting: Promise<void> | null = null;
+	/** The launched process's exit code, once it exited */
+	private exitCode: number | undefined;
 	private _dialect: InspectorDialect | null = null;
 	private log: Logger<"session">;
 	private cdpLog: Logger<"cdp">;
@@ -267,6 +281,7 @@ export class CdpSession extends BaseSession {
 		const pauseInfo = this.displayedPauseInfo();
 		if (pauseInfo) result.pauseInfo = pauseInfo;
 
+		this.events.emit("started", undefined);
 		return result;
 	}
 
@@ -293,8 +308,9 @@ export class CdpSession extends BaseSession {
 		this.wsUrl = wsUrl;
 		await this.connect(wsUrl, this.runtimeHint, { mode: "attach" });
 		this.targetIdentity = await this.identifyTarget();
-		await this.functionBreakpoints.adoptLeftovers();
+		await this.changingBreakpoints(() => this.functionBreakpoints.adoptLeftovers());
 
+		this.events.emit("started", undefined);
 		return { wsUrl, target: this.targetIdentity ?? undefined };
 	}
 
@@ -353,6 +369,13 @@ export class CdpSession extends BaseSession {
 	}
 
 	async stop(): Promise<void> {
+		this.announceEnded();
+		await this.dropTarget();
+		this.notifyBreakpointsChanged();
+	}
+
+	/** Disconnects from the target and ends it if launched; a restart keeps the breakpoints for its next run */
+	private async dropTarget(options: { keepBreakpoints?: boolean } = {}): Promise<void> {
 		if (this.cdp) {
 			await this.functionBreakpoints.detach();
 			this.cdp.disconnect();
@@ -369,25 +392,45 @@ export class CdpSession extends BaseSession {
 			this.childProcess = null;
 		}
 
-		this.resetState();
+		if (options.keepBreakpoints) suspendBreakpoints(this);
+		else this.disabledBreakpoints.clear();
+		this.resetState(options);
 		this._notifyStateWaiters();
 		this.wsUrl = null;
 		this.targetIdentity = null;
 		this.scripts.clear();
-		this.disabledBreakpoints.clear();
 		this.pending.reset();
 		this.stopRequested = null;
 		this.sourceMapResolver.clear();
 	}
 
-	async restart(): Promise<LaunchResult> {
+	async restart(options: { brk?: boolean } = {}): Promise<LaunchResult> {
 		if (!this.launchCommand) {
 			throw new UserError("No previous launch to restart", "dbg launch <command>");
 		}
 		const command = this.launchCommand;
-		const options = this.launchOptions ?? {};
-		await this.stop();
-		return this.launch(command, options);
+		const launchOptions = this.launchOptions ?? {};
+		const wasPaused = this.state === "paused";
+		const restarted = Promise.withResolvers<void>();
+		this.restarting = restarted.promise;
+		try {
+			// Not an end to observers: the old run's last signs are not announced as one
+			this.endAnnounced = true;
+			await this.dropTarget({ keepBreakpoints: true });
+			if (wasPaused) this.events.emit("resumed", undefined);
+			return await this.launch(command, { ...launchOptions, ...options });
+		} catch (err) {
+			// No next run: what was kept for it goes, and observers are told it ended
+			this.refs.clearAll();
+			this.disabledBreakpoints.clear();
+			this.events.emit("ended", {});
+			throw err;
+		} finally {
+			this.launchOptions = launchOptions;
+			this.restarting = null;
+			restarted.resolve();
+			this.notifyBreakpointsChanged();
+		}
 	}
 
 	get sessionState(): "idle" | "running" | "paused" {
@@ -451,17 +494,17 @@ export class CdpSession extends BaseSession {
 	async setBreakpoint(
 		file: string,
 		line: number,
-		options?: { condition?: string; hitCount?: number; urlRegex?: string; column?: number },
+		options?: { condition?: string; hitCount?: number; urlRegex?: string; column?: number } & Owned,
 	): Promise<BreakpointResult> {
-		return setBreakpointImpl(this, file, line, options);
+		return this.changingBreakpoints(() => setBreakpointImpl(this, file, line, options));
 	}
 
 	async removeBreakpoint(ref: string): Promise<void> {
-		return removeBreakpointImpl(this, ref);
+		return this.changingBreakpoints(() => removeBreakpointImpl(this, ref));
 	}
 
 	async removeAllBreakpoints(): Promise<void> {
-		return removeAllBreakpointsImpl(this);
+		return this.changingBreakpoints(() => removeAllBreakpointsImpl(this));
 	}
 
 	listBreakpoints(options?: { pending?: boolean }): BreakpointListItem[] {
@@ -469,7 +512,7 @@ export class CdpSession extends BaseSession {
 	}
 
 	async toggleBreakpoint(ref: string): Promise<{ ref: string; state: "enabled" | "disabled" }> {
-		return toggleBreakpointImpl(this, ref);
+		return this.changingBreakpoints(() => toggleBreakpointImpl(this, ref));
 	}
 
 	async getBreakableLocations(
@@ -484,9 +527,9 @@ export class CdpSession extends BaseSession {
 		file: string,
 		line: number,
 		template: string,
-		options?: { condition?: string; maxEmissions?: number },
+		options?: { condition?: string; maxEmissions?: number } & Owned,
 	): Promise<BreakpointResult> {
-		return setLogpointImpl(this, file, line, template, options);
+		return this.changingBreakpoints(() => setLogpointImpl(this, file, line, template, options));
 	}
 
 	async setExceptionPause(mode: "all" | "uncaught" | "caught" | "none"): Promise<void> {
@@ -508,13 +551,13 @@ export class CdpSession extends BaseSession {
 			timeout?: number;
 			global?: boolean;
 			full?: boolean;
-		} = {},
+		} & RefScope = {},
 	): Promise<EvalResult> {
 		return evalExpression(this, expression, options);
 	}
 
 	async getVars(
-		options: { frame?: string; names?: string[]; allScopes?: boolean } = {},
+		options: { frame?: string; names?: string[]; allScopes?: boolean } & RefScope = {},
 	): Promise<Array<{ ref: string; name: string; type: string; value: string }>> {
 		return getVarsImpl(this, options);
 	}
@@ -525,7 +568,7 @@ export class CdpSession extends BaseSession {
 			own?: boolean;
 			internal?: boolean;
 			depth?: number;
-		} = {},
+		} & RefScope = {},
 	): Promise<
 		Array<{
 			ref?: string;
@@ -539,6 +582,10 @@ export class CdpSession extends BaseSession {
 		return getPropsImpl(this, ref, options);
 	}
 
+	async getScopes(options: { frame?: string } & RefScope = {}): Promise<ScopeEntry[]> {
+		return getScopesImpl(this, options);
+	}
+
 	async getSource(options: SourceOptions = {}): Promise<SourceResult> {
 		return getSourceImpl(this, options);
 	}
@@ -547,7 +594,9 @@ export class CdpSession extends BaseSession {
 		return getScriptsImpl(this, filter);
 	}
 
-	getStack(options: { asyncDepth?: number; generated?: boolean; filter?: string } = {}): Array<{
+	getStack(
+		options: { asyncDepth?: number; generated?: boolean; filter?: string } & RefScope = {},
+	): Array<{
 		ref: string;
 		functionName: string;
 		file: string;
@@ -573,7 +622,7 @@ export class CdpSession extends BaseSession {
 	async setVariable(
 		varName: string,
 		value: string,
-		options: { frame?: string } = {},
+		options: { frame?: string } & RefScope = {},
 	): Promise<{ name: string; oldValue?: string; newValue: string; type: string }> {
 		return setVariableImpl(this, varName, value, options);
 	}
@@ -624,7 +673,7 @@ export class CdpSession extends BaseSession {
 		target: string,
 		options?: FunctionBreakpointOptions,
 	): Promise<FunctionBreakpointResult> {
-		return this.functionBreakpoints.set(target, options);
+		return this.changingBreakpoints(() => this.functionBreakpoints.set(target, options));
 	}
 
 	async restartFrame(frameRef?: string): Promise<{ status: string }> {
@@ -646,7 +695,7 @@ export class CdpSession extends BaseSession {
 
 	// ── Public helpers (used by extracted modules) ─────────────────────
 
-	processEvalResult(result: Evaluated, expression: string): EvalResult {
+	processEvalResult(result: Evaluated, expression: string, refs: RefTable = this.refs): EvalResult {
 		const evalResult = result.result;
 		const exceptionDetails =
 			result.exceptionDetails ??
@@ -665,7 +714,7 @@ export class CdpSession extends BaseSession {
 		}
 
 		const remoteId = (evalResult.objectId as string) ?? `eval:${Date.now()}`;
-		const ref = this.refs.addVar(remoteId, expression);
+		const ref = refs.addVar(remoteId, expression);
 		const resultData: {
 			ref: string;
 			type: string;
@@ -803,7 +852,13 @@ export class CdpSession extends BaseSession {
 	resolveToSource(scriptId: string, line1Based: number, column: number): SourceLocation | null {
 		const original = this.sourceMapResolver.toOriginal(scriptId, line1Based, column);
 		if (original) {
-			return { file: original.source, line: original.line, column: original.column + 1 };
+			const shown: SourceLocation = {
+				file: original.source,
+				line: original.line,
+				column: original.column + 1,
+			};
+			if (original.resolvedSource !== original.source) shown.path = original.resolvedSource;
+			return shown;
 		}
 		// Fallback: script has a source map but this line has no mapping
 		const primaryUrl = this.sourceMapResolver.getScriptOriginalUrl(scriptId);
@@ -842,9 +897,9 @@ export class CdpSession extends BaseSession {
 		}
 	}
 
-	/** The elements of a probed argument array, each shown as console.log shows it */
-	private async logArguments(payload: RemoteObject): Promise<string[]> {
-		if (payload.subtype !== "array" || !payload.objectId) return [formatValue(payload)];
+	/** The elements of a probed argument array: the values console.log was given */
+	private async logArguments(payload: RemoteObject): Promise<RemoteObject[]> {
+		if (payload.subtype !== "array" || !payload.objectId) return [payload];
 		const { result } = await this.dialect.getProperties({
 			objectId: payload.objectId,
 			ownProperties: true,
@@ -852,7 +907,7 @@ export class CdpSession extends BaseSession {
 		return result
 			.filter((p) => /^\d+$/.test(p.name))
 			.sort((a, b) => Number(a.name) - Number(b.name))
-			.flatMap((p) => (p.value ? [formatValue(p.value)] : []));
+			.flatMap((p) => (p.value ? [p.value] : []));
 	}
 
 	/** The exit pause as the user should see it: at the program's own frame, with the exit code */
@@ -889,6 +944,27 @@ export class CdpSession extends BaseSession {
 			callFrameCount: callFrames?.length,
 		};
 		this._notifyStateWaiters();
+		const shown = this.displayedPauseInfo();
+		if (shown && !this.handshaking) this.events.emit("paused", shown);
+	}
+
+	/**
+	 * A change to the breakpoint set: made on the next run when a restart is
+	 * under way, and told to observers once it is done, or failed partway.
+	 */
+	private async changingBreakpoints<T>(change: () => Promise<T>): Promise<T> {
+		await this.restarting;
+		try {
+			return await change();
+		} finally {
+			this.notifyBreakpointsChanged();
+		}
+	}
+
+	private announceEnded(): void {
+		if (this.endAnnounced || (!this.cdp && !this.childProcess)) return;
+		this.endAnnounced = true;
+		this.events.emit("ended", this.exitCode === undefined ? {} : { exitCode: this.exitCode });
 	}
 
 	// ── Private helpers ───────────────────────────────────────────────
@@ -902,6 +978,8 @@ export class CdpSession extends BaseSession {
 		const { cdp, dialect } = await openInspector(wsUrl, runtimeHint, this.cdpLog);
 		this.cdp = cdp;
 		this._dialect = dialect;
+		this.endAnnounced = false;
+		this.exitCode = undefined;
 		this.log.info("cdp.connected", { url: wsUrl, runtime: dialect.name });
 
 		// Handlers before any domain is enabled so no event is missed; "running"
@@ -918,16 +996,22 @@ export class CdpSession extends BaseSession {
 
 		// The pauses a handshake reaches are the program's entry, whatever the engine calls them
 		this.stopRequested = "entry";
+		this.handshaking = true;
 		try {
 			await dialect.connect(this, intent, async () => {
 				if (this.blackboxPatterns.length > 0) {
 					await dialect.setBlackboxPatterns(this.blackboxPatterns);
 				}
 				if (dialect.dropsMessagesAtExit || this.exitStop.wanted) await this.exitStop.install(cdp);
+				await resumeBreakpoints(this);
 			});
 		} finally {
 			if (this.stopRequested === "entry") this.stopRequested = null;
+			this.handshaking = false;
 		}
+		// Observers hear where the handshake left the program, not the stops it took to get there
+		const shown = this.displayedPauseInfo();
+		if (shown) this.events.emit("paused", shown);
 	}
 
 	/** The target's events, as the dialect reports them in one shape, applied to the session's state. */
@@ -965,6 +1049,7 @@ export class CdpSession extends BaseSession {
 				this.pauseInfo = null;
 				this.pausedCallFrames = [];
 				this.refs.clearVolatile();
+				if (!this.handshaking) this.events.emit("resumed", undefined);
 			},
 
 			scriptParsed: (script) => {
@@ -986,15 +1071,18 @@ export class CdpSession extends BaseSession {
 				this.state = "idle";
 				this.pauseInfo = null;
 				this._notifyStateWaiters();
+				this.announceEnded();
 			},
 
 			console: (message) => {
 				const args = message.args.map((a) => formatValue(a));
+				const printed = message.args.map(printedValue);
 				this.pushConsoleMessage({
 					timestamp: Date.now(),
 					level: message.level,
 					text: args.length > 0 ? args.join(" ") : (message.text ?? ""),
 					args,
+					printed: printed.length > 0 ? printed.join(" ") : (message.text ?? ""),
 					url: message.url,
 					line: message.line,
 				});
@@ -1004,12 +1092,14 @@ export class CdpSession extends BaseSession {
 			logSample: (payload) => {
 				const sample = payload;
 				this.probedLogs = this.probedLogs.then(async () => {
-					const args = await this.logArguments(sample).catch(() => [formatValue(sample)]);
+					const values = await this.logArguments(sample).catch(() => [sample]);
+					const args = values.map((v) => formatValue(v));
 					this.pushConsoleMessage({
 						timestamp: Date.now(),
 						level: "log",
 						text: args.join(" "),
 						args,
+						printed: values.map(printedValue).join(" "),
 					});
 				});
 			},
@@ -1037,6 +1127,7 @@ export class CdpSession extends BaseSession {
 	/** The target exited or closed the connection: nothing runs or pauses anymore. */
 	private targetGone(why: "child.exit" | "socket.closed" | "program.ended"): void {
 		this.log.info("target.gone", { why });
+		this.announceEnded();
 		this.cdp?.disconnect();
 		this.cdp = null;
 		this._dialect = null;
@@ -1053,6 +1144,9 @@ export class CdpSession extends BaseSession {
 		proc.exited
 			.then((exitCode) => {
 				this.log.info("child.exit", { code: exitCode ?? null });
+				// One the session ended itself (stop, restart) is not the program it debugs now
+				if (this.childProcess !== proc) return;
+				if (exitCode !== null && exitCode !== undefined) this.exitCode = exitCode;
 				this.childProcess = null;
 				// The exit can be seen before the socket's last messages are read, such
 				// as the program's final output: its closing, after them, ends the session
@@ -1112,6 +1206,11 @@ export class CdpSession extends BaseSession {
 		}
 		return target.webSocketDebuggerUrl;
 	}
+}
+
+/** A logged value as the program's console prints it: a string as is, the rest as dbg shows it */
+function printedValue(value: RemoteObject): string {
+	return value.type === "string" ? String(value.value) : formatValue(value);
 }
 
 /** What an inspector's /json lists: one entry per debuggable target */

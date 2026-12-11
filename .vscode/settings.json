@@ -3,5 +3,7 @@
     "editor.defaultFormatter": "biomejs.biome",
     "editor.codeActionsOnSave": {
         "source.fixAll.biome": "always"
-    }
+    },
+    "debug-that.command": "bun",
+    "debug-that.args": ["run", "${workspaceFolder}/src/main.ts"]
 }

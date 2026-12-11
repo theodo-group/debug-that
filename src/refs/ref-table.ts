@@ -28,13 +28,26 @@ export interface FunctionMeta {
 	fnFound?: boolean;
 }
 
-export type BreakpointMeta = (FileMeta | FunctionMeta) & { condition?: string; hitCount?: number };
+/**
+ * Who set a breakpoint, when not the agent through the CLI: the human in an
+ * IDE on the bridge. Kept with the breakpoint, so it holds through a toggle,
+ * a restart, and the IDE's connection coming and going.
+ */
+export type BreakpointOwner = "ide";
 
-export type LogpointMeta = (FileMeta | FunctionMeta) & {
-	template: string;
-	condition?: string;
-	maxEmissions?: number;
-};
+export interface Owned {
+	owner?: BreakpointOwner;
+}
+
+export type BreakpointMeta = (FileMeta | FunctionMeta) &
+	Owned & { condition?: string; hitCount?: number };
+
+export type LogpointMeta = (FileMeta | FunctionMeta) &
+	Owned & {
+		template: string;
+		condition?: string;
+		maxEmissions?: number;
+	};
 
 // ── Entry types ───────────────────────────────────────────────────
 
@@ -132,29 +145,26 @@ export class RefTable {
 
 	// ── Typed add methods ─────────────────────────────────────────
 
-	addBreakpoint(remoteId: string, meta: BreakpointMeta): string {
-		const ref = this.nextRef("BP");
+	/** `ref` restores one taken out earlier (a disabled breakpoint), so it keeps its name */
+	addBreakpoint(remoteId: string, meta: BreakpointMeta, ref = this.nextRef("BP")): string {
 		const entry: BoundBreakpointEntry = { ref, type: "BP", remoteId, meta };
 		this.entries.set(ref, entry);
 		return ref;
 	}
 
-	addPendingBreakpoint(meta: BreakpointMeta): string {
-		const ref = this.nextRef("BP");
+	addPendingBreakpoint(meta: BreakpointMeta, ref = this.nextRef("BP")): string {
 		const entry: PendingBreakpointEntry = { ref, type: "BP", pending: true, meta };
 		this.entries.set(ref, entry);
 		return ref;
 	}
 
-	addLogpoint(remoteId: string, meta: LogpointMeta): string {
-		const ref = this.nextRef("LP");
+	addLogpoint(remoteId: string, meta: LogpointMeta, ref = this.nextRef("LP")): string {
 		const entry: BoundLogpointEntry = { ref, type: "LP", remoteId, meta };
 		this.entries.set(ref, entry);
 		return ref;
 	}
 
-	addPendingLogpoint(meta: LogpointMeta): string {
-		const ref = this.nextRef("LP");
+	addPendingLogpoint(meta: LogpointMeta, ref = this.nextRef("LP")): string {
 		const entry: PendingLogpointEntry = { ref, type: "LP", pending: true, meta };
 		this.entries.set(ref, entry);
 		return ref;
@@ -256,6 +266,20 @@ export class RefTable {
 		}
 	}
 
+	/**
+	 * A bound breakpoint or logpoint waits again: its target is gone (a
+	 * restart) and it binds anew, under the same ref, once its file loads.
+	 */
+	unbind(ref: string): void {
+		const entry = this.entries.get(ref);
+		if (!entry || entry.pending) return;
+		if (entry.type === "BP") {
+			this.entries.set(ref, { ref, type: "BP", pending: true, name: entry.name, meta: entry.meta });
+		} else if (entry.type === "LP") {
+			this.entries.set(ref, { ref, type: "LP", pending: true, name: entry.name, meta: entry.meta });
+		}
+	}
+
 	// ── Cleanup ───────────────────────────────────────────────────
 
 	remove(ref: string): boolean {
@@ -284,6 +308,14 @@ export class RefTable {
 	clearAll(): void {
 		this.entries.clear();
 		this.counters = { v: 1, f: 0, o: 1, BP: 1, LP: 1, HS: 1 };
+	}
+
+	/** Forgets what named the target's values; breakpoints and logpoints keep their refs */
+	clearAllButBreakpoints(): void {
+		for (const [key, entry] of this.entries) {
+			if (entry.type !== "BP" && entry.type !== "LP") this.entries.delete(key);
+		}
+		this.counters = { ...this.counters, v: 1, f: 0, o: 1, HS: 1 };
 	}
 
 	/** Raw list by type. Prefer listBreakpoints() for BP/LP. */

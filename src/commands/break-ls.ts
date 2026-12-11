@@ -37,6 +37,9 @@ defineCommand({
 					if (bp.pending) {
 						line += ` ${cc(PENDING_NOTE, "gray")}`;
 					}
+					if (bp.owner === "ide") {
+						line += ` ${cc("(set in the IDE)", "gray")}`;
+					}
 					if (bp.disabled) {
 						line += ` ${cc("(disabled)", "gray")}`;
 					}

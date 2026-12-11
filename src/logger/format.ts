@@ -85,6 +85,21 @@ registerFormatter("dap", "event", (e) => {
 	return `⚡ ${e.event}`;
 });
 
+// ── Bridge formatters (IDE side) ──
+
+registerFormatter("bridge", "request", (e) => {
+	return `⇐ ${e.command} seq=${e.seq}`;
+});
+
+registerFormatter("bridge", "response", (e) => {
+	const status = e.success ? "✓" : `✗ ${e.message ?? ""}`;
+	return `⇒ ${e.command} seq=${e.seq} ${status}`;
+});
+
+registerFormatter("bridge", "event", (e) => {
+	return `⇒ ⚡ ${e.event}`;
+});
+
 // ── Default formatter ──
 
 function defaultFormat(entry: LogEntry): string {

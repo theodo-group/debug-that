@@ -2,7 +2,14 @@ import type Protocol from "devtools-protocol/types/protocol.js";
 import type { RemoteObject } from "../formatter/values.ts";
 import { formatValue } from "../formatter/values.ts";
 import { windowAround } from "../formatter/window.ts";
-import type { EvalResult, SourceOptions } from "../session/session.ts";
+import type { RefTable } from "../refs/ref-table.ts";
+import type {
+	EvalResult,
+	RefScope,
+	ScopeEntry,
+	SourceOptions,
+	StackFrameEntry,
+} from "../session/session.ts";
 import { NO_SUCH_SCRIPT, STALE_REF, UserError, WHILE_RUNNING } from "../util/user-error.ts";
 import type { CdpClient } from "./client.ts";
 import type { Evaluated } from "./evaluate.ts";
@@ -21,7 +28,7 @@ export async function evalExpression(
 		global?: boolean;
 		/** Also return the whole value as text, however long */
 		full?: boolean;
-	} = {},
+	} & RefScope = {},
 ): Promise<EvalResult> {
 	const cdp = session.cdp;
 	if (!cdp) {
@@ -36,7 +43,7 @@ export async function evalExpression(
 		return options.awaitPromise || awaits ? settle(session, cdp, evaluated) : evaluated;
 	})();
 	const evaluated = await withTimeout(work, options.timeout);
-	const result = session.processEvalResult(evaluated, expression);
+	const result = session.processEvalResult(evaluated, expression, options.refs);
 	if (options.full) result.text = await fullText(cdp, evaluated.result);
 	return result;
 }
@@ -45,9 +52,10 @@ async function evaluate(
 	session: CdpSession,
 	cdp: CdpClient,
 	expression: string,
-	options: { frame?: string; throwOnSideEffect?: boolean; global?: boolean },
+	options: { frame?: string; throwOnSideEffect?: boolean; global?: boolean } & RefScope,
 ): Promise<Evaluated> {
-	const bound = bindRefs(session, expression);
+	const refs = options.refs ?? session.refs;
+	const bound = bindRefs(refs, expression);
 	if (bound.refs.length > 0) return callWithRefs(cdp, bound);
 
 	// A running target evaluates in its global scope; only frames need a pause.
@@ -64,7 +72,7 @@ async function evaluate(
 		return cdp.send("Runtime.evaluate", params);
 	}
 
-	const targetFrame = session.pausedCallFrames[frameIndexOf(session, options.frame)];
+	const targetFrame = session.pausedCallFrames[frameIndexOf(refs, options.frame)];
 	if (!targetFrame) {
 		throw new Error("No call frame available");
 	}
@@ -133,9 +141,9 @@ const FULL_TEXT = `function () {
 	try { return JSON.stringify(this, null, 2) ?? String(this); } catch { return String(this); }
 }`;
 
-function frameIndexOf(session: CdpSession, frameRef?: string): number {
+function frameIndexOf(refs: RefTable, frameRef?: string): number {
 	if (!frameRef) return 0;
-	const entry = session.refs.resolve(frameRef);
+	const entry = refs.resolve(frameRef);
 	if (entry?.type === "f" && entry.meta?.frameIndex !== undefined) {
 		return entry.meta.frameIndex;
 	}
@@ -148,10 +156,10 @@ interface BoundExpression {
 }
 
 /** Replaces @v/@o/@f refs in the expression with argument names bound to their remote objects. */
-function bindRefs(session: CdpSession, expression: string): BoundExpression {
+function bindRefs(refs: RefTable, expression: string): BoundExpression {
 	const bound: BoundExpression = { expression, refs: [] };
 	for (const ref of expression.match(/@[vof]\d+/g) ?? []) {
-		const objectId = session.refs.resolveId(ref);
+		const objectId = refs.resolveId(ref);
 		if (!objectId) continue;
 		const name = `__adbg_ref_${ref.slice(1)}`;
 		bound.expression = bound.expression.replace(ref, name);
@@ -185,8 +193,9 @@ async function withTimeout<T>(work: Promise<T>, timeoutMs?: number): Promise<T> 
 
 export async function getVars(
 	session: CdpSession,
-	options: { frame?: string; names?: string[]; allScopes?: boolean } = {},
+	options: { frame?: string; names?: string[]; allScopes?: boolean } & RefScope = {},
 ): Promise<Array<{ ref: string; name: string; type: string; value: string; scope: string }>> {
+	const refs = options.refs ?? session.refs;
 	if (!session.cdp) {
 		throw new Error("No active debug session");
 	}
@@ -194,17 +203,18 @@ export async function getVars(
 		throw new UserError("Cannot get vars: the process is not paused", WHILE_RUNNING);
 	}
 
-	// Clear volatile refs at the start
-	session.refs.clearVolatile();
-
-	// Determine which frame to inspect
+	// Determine which frame to inspect — before clearing volatile refs,
+	// since @f refs are themselves volatile.
 	let frameIndex = 0;
 	if (options.frame) {
-		const entry = session.refs.resolve(options.frame);
+		const entry = refs.resolve(options.frame);
 		if (entry?.type === "f" && entry.meta?.frameIndex !== undefined) {
 			frameIndex = entry.meta.frameIndex;
 		}
 	}
+
+	// Clear volatile refs at the start
+	refs.clearVolatile();
 
 	const targetFrame = session.pausedCallFrames[frameIndex];
 	if (!targetFrame) {
@@ -258,7 +268,7 @@ export async function getVars(
 				}
 
 				const remoteId = propValue.objectId ?? `primitive:${propName}`;
-				const ref = session.refs.addVar(remoteId, propName);
+				const ref = refs.addVar(remoteId, propName);
 
 				variables.push({
 					ref,
@@ -275,6 +285,32 @@ export async function getVars(
 	}
 
 	return variables;
+}
+
+/** The scopes of a paused frame, the global one last and marked expensive */
+export function getScopes(
+	session: CdpSession,
+	options: { frame?: string } & RefScope = {},
+): ScopeEntry[] {
+	if (session.sessionState !== "paused" || !session.cdp) {
+		throw new UserError("Cannot get scopes: the process is not paused", WHILE_RUNNING);
+	}
+	const refs = options.refs ?? session.refs;
+	const frame = session.pausedCallFrames[frameIndexOf(refs, options.frame)];
+	const scopes: ScopeEntry[] = [];
+	for (const scope of frame?.scopeChain ?? []) {
+		const objectId = scope.object.objectId;
+		if (!objectId) continue;
+		const kind = scope.type;
+		const label = kind.charAt(0).toUpperCase() + kind.slice(1);
+		scopes.push({
+			ref: refs.addObject(objectId, kind),
+			name: scope.name ? `${label}: ${scope.name}` : label,
+			kind,
+			expensive: kind === "global",
+		});
+	}
+	return scopes;
 }
 
 export interface PropEntry {
@@ -296,13 +332,14 @@ export async function getProps(
 		own?: boolean;
 		internal?: boolean;
 		depth?: number;
-	} = {},
+	} & RefScope = {},
 ): Promise<PropEntry[]> {
 	if (!session.cdp) {
 		throw new Error("No active debug session");
 	}
 
-	const entry = session.refs.resolve(ref);
+	const refs = options.refs ?? session.refs;
+	const entry = refs.resolve(ref);
 	if (!entry) {
 		throw new UserError(`Unknown ref: ${ref}`, STALE_REF);
 	}
@@ -317,11 +354,12 @@ export async function getProps(
 	}
 
 	const depth = Math.min(options.depth ?? 1, MAX_DEPTH);
-	return fetchPropsRecursive(session, entry.remoteId, options, depth);
+	return fetchPropsRecursive(session, refs, entry.remoteId, options, depth);
 }
 
 async function fetchPropsRecursive(
 	session: CdpSession,
+	refs: RefTable,
 	objectId: string,
 	options: { own?: boolean; internal?: boolean },
 	remainingDepth: number,
@@ -361,7 +399,7 @@ async function fetchPropsRecursive(
 
 		let propRef: string | undefined;
 		if (propValue?.objectId) {
-			propRef = session.refs.addObject(propValue.objectId, propName);
+			propRef = refs.addObject(propValue.objectId, propName);
 		}
 
 		const item: PropEntry = {
@@ -384,6 +422,7 @@ async function fetchPropsRecursive(
 		if (propValue?.objectId && remainingDepth > 1) {
 			item.children = await fetchPropsRecursive(
 				session,
+				refs,
 				propValue.objectId,
 				options,
 				remainingDepth - 1,
@@ -402,7 +441,7 @@ async function fetchPropsRecursive(
 
 		let propRef: string | undefined;
 		if (propValue.objectId) {
-			propRef = session.refs.addObject(propValue.objectId, propName);
+			propRef = refs.addObject(propValue.objectId, propName);
 		}
 
 		const item: PropEntry = {
@@ -419,6 +458,7 @@ async function fetchPropsRecursive(
 		if (propValue.objectId && remainingDepth > 1) {
 			item.children = await fetchPropsRecursive(
 				session,
+				refs,
 				propValue.objectId,
 				options,
 				remainingDepth - 1,
@@ -510,7 +550,7 @@ export function getScripts(
 
 export function getStack(
 	session: CdpSession,
-	options: { asyncDepth?: number; generated?: boolean; filter?: string } = {},
+	options: { asyncDepth?: number; generated?: boolean; filter?: string } & RefScope = {},
 ): Array<{
 	ref: string;
 	functionName: string;
@@ -524,7 +564,8 @@ export function getStack(
 	}
 
 	// Clear volatile refs so frame refs are fresh
-	session.refs.clearVolatile();
+	const refs = options.refs ?? session.refs;
+	refs.clearVolatile();
 
 	const callFrames = session.pausedCallFrames;
 	const stackFrames: Array<{
@@ -549,11 +590,13 @@ export function getStack(
 		let displayLine = lineNum;
 		let displayCol = colNum !== undefined ? colNum + 1 : undefined;
 		let resolvedName: string | null = null;
+		let path: string | undefined;
 
 		if (!options.generated) {
 			const resolved = session.resolveToSource(sid, lineNum, colNum ?? 0);
 			if (resolved) {
 				url = resolved.file;
+				path = resolved.path;
 				displayLine = resolved.line;
 				displayCol = resolved.column;
 			}
@@ -561,16 +604,9 @@ export function getStack(
 			resolvedName = smOriginal?.name ?? null;
 		}
 
-		const ref = session.refs.addFrame(callFrameId, funcName, { frameIndex: i });
+		const ref = refs.addFrame(callFrameId, funcName, { frameIndex: i });
 
-		const stackEntry: {
-			ref: string;
-			functionName: string;
-			file: string;
-			line: number;
-			column?: number;
-			isAsync?: boolean;
-		} = {
+		const stackEntry: StackFrameEntry = {
 			ref,
 			functionName: resolvedName ?? funcName,
 			file: url,
@@ -579,6 +615,7 @@ export function getStack(
 		if (displayCol !== undefined) {
 			stackEntry.column = displayCol;
 		}
+		if (path) stackEntry.path = path;
 
 		stackFrames.push(stackEntry);
 	}

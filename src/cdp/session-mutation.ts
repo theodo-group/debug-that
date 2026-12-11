@@ -1,5 +1,6 @@
 import type Protocol from "devtools-protocol/types/protocol.js";
 import { formatValue } from "../formatter/values.ts";
+import type { RefScope } from "../session/session.ts";
 import { NO_SUCH_SCRIPT, UserError, WHILE_RUNNING } from "../util/user-error.ts";
 import type { CdpSession } from "./session.ts";
 
@@ -7,7 +8,7 @@ export async function setVariable(
 	session: CdpSession,
 	varName: string,
 	value: string,
-	options: { frame?: string } = {},
+	options: { frame?: string } & RefScope = {},
 ): Promise<{ name: string; oldValue?: string; newValue: string; type: string }> {
 	if (!session.cdp) {
 		throw new Error("No active debug session");
@@ -19,7 +20,7 @@ export async function setVariable(
 	// Determine which frame to evaluate in
 	let callFrameId: string;
 	if (options.frame) {
-		const entry = session.refs.resolve(options.frame);
+		const entry = (options.refs ?? session.refs).resolve(options.frame);
 		if (entry?.remoteId) {
 			callFrameId = entry.remoteId;
 		} else {

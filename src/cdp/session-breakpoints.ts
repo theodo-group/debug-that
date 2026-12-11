@@ -3,6 +3,7 @@ import type {
 	BreakpointMeta,
 	LogpointEntry,
 	LogpointMeta,
+	Owned,
 } from "../refs/ref-table.ts";
 import type { BreakpointListItem, BreakpointResult } from "../session/session.ts";
 import { NO_SUCH_SCRIPT, STALE_REF, UserError } from "../util/user-error.ts";
@@ -21,7 +22,7 @@ export async function setBreakpoint(
 	session: CdpSession,
 	file: string,
 	line: number,
-	options?: { condition?: string; hitCount?: number; urlRegex?: string; column?: number },
+	options?: { condition?: string; hitCount?: number; urlRegex?: string; column?: number } & Owned,
 ): Promise<BreakpointResult> {
 	if (!session.cdp) {
 		throw new Error("No active debug session");
@@ -63,6 +64,7 @@ export async function setBreakpoint(
 		if (options?.column !== undefined) meta.column = options.column;
 		if (options?.condition) meta.condition = options.condition;
 		if (options?.hitCount) meta.hitCount = options.hitCount;
+		if (options?.owner) meta.owner = options.owner;
 
 		const ref = session.refs.addPendingBreakpoint(meta);
 		await session.pending.guard();
@@ -111,6 +113,7 @@ export async function setBreakpoint(
 	if (options?.urlRegex) {
 		meta.urlRegex = options.urlRegex;
 	}
+	if (options?.owner) meta.owner = options.owner;
 
 	const ref = session.refs.addBreakpoint(r.breakpointId, meta);
 
@@ -129,6 +132,9 @@ export async function removeBreakpoint(session: CdpSession, ref: string): Promis
 	if (!session.cdp) {
 		throw new Error("No active debug session");
 	}
+
+	// A disabled one is bound to nothing: forgetting it removes it
+	if (session.disabledBreakpoints.delete(ref)) return;
 
 	const entry = session.refs.resolve(ref);
 	if (!entry) {
@@ -157,6 +163,7 @@ export async function removeAllBreakpoints(session: CdpSession): Promise<void> {
 	for (const entry of session.refs.listBreakpoints({ pending: true })) {
 		session.refs.remove(entry.ref);
 	}
+	session.disabledBreakpoints.clear();
 	await session.pending.guard();
 }
 
@@ -194,6 +201,7 @@ function listItem(
 			item.originalLine = meta.originalLine;
 		}
 	}
+	if (meta.owner !== undefined) item.owner = meta.owner;
 	if (meta.condition !== undefined) item.condition = meta.condition;
 	if ("hitCount" in meta && meta.hitCount !== undefined) item.hitCount = meta.hitCount;
 	if ("template" in meta && meta.template !== undefined) item.template = meta.template;
@@ -276,9 +284,9 @@ async function reEnableBreakpoint(
 	// If the breakpoint was pending when disabled, restore as pending
 	if (entry.wasPending) {
 		if (entry.type === "BP") {
-			session.refs.addPendingBreakpoint(entry.meta);
+			session.refs.addPendingBreakpoint(entry.meta, ref);
 		} else {
-			session.refs.addPendingLogpoint(entry.meta);
+			session.refs.addPendingLogpoint(entry.meta, ref);
 		}
 		session.disabledBreakpoints.delete(ref);
 		await session.pending.guard();
@@ -288,8 +296,8 @@ async function reEnableBreakpoint(
 	const meta = entry.meta;
 	if (meta.kind === "function") {
 		const id = await session.functionBreakpoints.rebind(meta);
-		if (entry.type === "BP") session.refs.addBreakpoint(id, entry.meta);
-		else session.refs.addLogpoint(id, entry.meta);
+		if (entry.type === "BP") session.refs.addBreakpoint(id, entry.meta, ref);
+		else session.refs.addLogpoint(id, entry.meta, ref);
 		session.disabledBreakpoints.delete(ref);
 		return;
 	}
@@ -299,11 +307,11 @@ async function reEnableBreakpoint(
 		{ line: meta.line, ...behaviorOf(entry) },
 	);
 
-	// Re-create the ref entry in the ref table
+	// Re-create the ref entry in the ref table, under the ref it had
 	if (entry.type === "BP") {
-		session.refs.addBreakpoint(r.breakpointId, entry.meta);
+		session.refs.addBreakpoint(r.breakpointId, entry.meta, ref);
 	} else {
-		session.refs.addLogpoint(r.breakpointId, entry.meta);
+		session.refs.addLogpoint(r.breakpointId, entry.meta, ref);
 	}
 
 	session.disabledBreakpoints.delete(ref);
@@ -345,7 +353,7 @@ export async function setLogpoint(
 	file: string,
 	line: number,
 	template: string,
-	options?: { condition?: string; maxEmissions?: number },
+	options?: { condition?: string; maxEmissions?: number } & Owned,
 ): Promise<BreakpointResult> {
 	if (!session.cdp) {
 		throw new Error("No active debug session");
@@ -365,6 +373,7 @@ export async function setLogpoint(
 		const meta: LogpointMeta = { kind: "file", url: file, line, template };
 		if (options?.condition) meta.condition = options.condition;
 		if (options?.maxEmissions) meta.maxEmissions = options.maxEmissions;
+		if (options?.owner) meta.owner = options.owner;
 
 		const ref = session.refs.addPendingLogpoint(meta);
 		await session.pending.guard();
@@ -395,6 +404,7 @@ export async function setLogpoint(
 	if (options?.maxEmissions) {
 		meta.maxEmissions = options.maxEmissions;
 	}
+	if (options?.owner) meta.owner = options.owner;
 
 	const ref = session.refs.addLogpoint(r.breakpointId, meta);
 	return { ref, location: { url: sourceUrl, line: sourceLine } };
@@ -427,6 +437,52 @@ export async function setExceptionPause(
 	}
 
 	await session.cdp.send("Debugger.setPauseOnExceptions", { state: cdpState });
+}
+
+// ── Across a restart ──────────────────────────────────────────────
+
+/**
+ * Before a restart: every bound breakpoint and logpoint waits again, under
+ * its ref, for the program's next run. Disabled ones stay as they are.
+ */
+export function suspendBreakpoints(session: CdpSession): void {
+	for (const entry of session.refs.listBreakpoints({ pending: false })) {
+		session.refs.unbind(entry.ref);
+	}
+}
+
+/**
+ * Connected, before the program runs: binds what waits and no file's load
+ * will bind (function and pattern breakpoints), and guards the files the
+ * rest wait for. A function the new run has not defined yet cannot be
+ * bound: its breakpoint stays, disabled, for break-toggle once it is.
+ */
+export async function resumeBreakpoints(session: CdpSession): Promise<void> {
+	const waiting = session.refs.listBreakpoints({ pending: true });
+	if (waiting.length === 0) return;
+	for (const entry of waiting) {
+		const meta = entry.meta;
+		if (meta.kind === "file" && !meta.urlRegex) continue;
+		try {
+			if (meta.kind === "function") {
+				session.refs.bind(entry.ref, await session.functionBreakpoints.rebind(meta));
+			} else {
+				const r = await session.dialect.setBreakpoint(
+					breakpointTarget(session, { urlRegex: meta.urlRegex }),
+					{
+						line: meta.line,
+						column: meta.column === undefined ? undefined : meta.column - 1,
+						...behaviorOf(entry),
+					},
+				);
+				session.refs.bind(entry.ref, r.breakpointId);
+			}
+		} catch {
+			session.disabledBreakpoints.set(entry.ref, toDisabled(entry, ""));
+			session.refs.remove(entry.ref);
+		}
+	}
+	await session.pending.guard();
 }
 
 // ── Types ─────────────────────────────────────────────────────────

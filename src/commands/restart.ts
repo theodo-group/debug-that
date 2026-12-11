@@ -5,7 +5,7 @@ import { formatLocation } from "../formatter/path.ts";
 
 defineCommand({
 	name: "restart",
-	description: "Restart debugged process",
+	description: "Run the launched program again; breakpoints stay",
 	category: "session",
 	positional: { kind: "none" },
 	flags: z.object({}),

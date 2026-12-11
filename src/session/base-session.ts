@@ -1,5 +1,6 @@
 import { BUFFER_TRIM_BATCH, MAX_BUFFERED_MESSAGES } from "../constants.ts";
-import { RefTable } from "../refs/ref-table.ts";
+import { type Owned, RefTable } from "../refs/ref-table.ts";
+import { SessionEvents } from "./events.ts";
 import type {
 	BreakableLocation,
 	BreakpointListItem,
@@ -8,6 +9,8 @@ import type {
 	ExceptionPauseMode,
 	PendingConfig,
 	PropEntry,
+	RefScope,
+	ScopeEntry,
 	ScriptEntry,
 	Session,
 	SessionFeatures,
@@ -50,6 +53,8 @@ export abstract class BaseSession implements Session {
 	exceptionEntries: ExceptionEntry[] = [];
 	readonly session: string;
 	startTime: number = Date.now();
+	/** What happens to the target, as it happens */
+	readonly events = new SessionEvents();
 
 	abstract readonly features: SessionFeatures;
 
@@ -109,6 +114,7 @@ export abstract class BaseSession implements Session {
 		if (this.consoleMessages.length > MAX_BUFFERED_MESSAGES + BUFFER_TRIM_BATCH) {
 			this.consoleMessages.splice(0, BUFFER_TRIM_BATCH);
 		}
+		this.events.emit("console", msg);
 	}
 
 	/**
@@ -120,16 +126,24 @@ export abstract class BaseSession implements Session {
 		if (this.exceptionEntries.length > MAX_BUFFERED_MESSAGES + BUFFER_TRIM_BATCH) {
 			this.exceptionEntries.splice(0, BUFFER_TRIM_BATCH);
 		}
+		this.events.emit("exception", entry);
+	}
+
+	/** Tells observers the breakpoint set changed; called after anything that changes it */
+	notifyBreakpointsChanged(): void {
+		this.events.emit("breakpointsChanged", undefined);
 	}
 
 	/**
 	 * Reset shared state to idle. Subclasses should call this in their stop()
 	 * implementations after performing protocol-specific cleanup.
 	 */
-	protected resetState(): void {
+	/** `keepBreakpoints`: the target is replaced by its next run (a restart), which they are for */
+	protected resetState(options: { keepBreakpoints?: boolean } = {}): void {
 		this.state = "idle";
 		this.pauseInfo = null;
-		this.refs.clearAll();
+		if (options.keepBreakpoints) this.refs.clearAllButBreakpoints();
+		else this.refs.clearAll();
 		this.consoleMessages = [];
 		this.exceptionEntries = [];
 	}
@@ -151,7 +165,7 @@ export abstract class BaseSession implements Session {
 	abstract attach(target: string): Promise<{ wsUrl: string }>;
 	abstract getStatus(): SessionStatus;
 	abstract stop(): Promise<void>;
-	abstract restart(): Promise<LaunchResult>;
+	abstract restart(options?: { brk?: boolean }): Promise<LaunchResult>;
 
 	abstract continue(options?: WaitForStopOptions): Promise<void>;
 	abstract step(mode: "over" | "into" | "out", options?: WaitForStopOptions): Promise<void>;
@@ -165,7 +179,7 @@ export abstract class BaseSession implements Session {
 	abstract setBreakpoint(
 		file: string,
 		line: number,
-		options?: { condition?: string; hitCount?: number; urlRegex?: string; column?: number },
+		options?: { condition?: string; hitCount?: number; urlRegex?: string; column?: number } & Owned,
 	): Promise<BreakpointResult>;
 	abstract removeBreakpoint(ref: string): Promise<void>;
 	abstract removeAllBreakpoints(): Promise<void>;
@@ -180,7 +194,7 @@ export abstract class BaseSession implements Session {
 		file: string,
 		line: number,
 		template: string,
-		options?: { condition?: string; maxEmissions?: number },
+		options?: { condition?: string; maxEmissions?: number } & Owned,
 	): Promise<BreakpointResult>;
 	abstract setExceptionPause(mode: ExceptionPauseMode): Promise<void>;
 
@@ -191,17 +205,16 @@ export abstract class BaseSession implements Session {
 			awaitPromise?: boolean;
 			throwOnSideEffect?: boolean;
 			timeout?: number;
-		},
+		} & RefScope,
 	): Promise<EvalResult>;
-	abstract getVars(options?: {
-		frame?: string;
-		names?: string[];
-		allScopes?: boolean;
-	}): Promise<VarEntry[]>;
+	abstract getVars(
+		options?: { frame?: string; names?: string[]; allScopes?: boolean } & RefScope,
+	): Promise<VarEntry[]>;
 	abstract getProps(
 		ref: string,
-		options?: { own?: boolean; internal?: boolean; depth?: number },
+		options?: { own?: boolean; internal?: boolean; depth?: number } & RefScope,
 	): Promise<PropEntry[]>;
+	abstract getScopes(options?: { frame?: string } & RefScope): Promise<ScopeEntry[]>;
 	abstract getSource(options?: {
 		file?: string;
 		lines?: number;
@@ -209,11 +222,9 @@ export abstract class BaseSession implements Session {
 		generated?: boolean;
 	}): Promise<SourceResult>;
 	abstract getScripts(filter?: string): ScriptEntry[];
-	abstract getStack(options?: {
-		asyncDepth?: number;
-		generated?: boolean;
-		filter?: string;
-	}): StackFrameEntry[];
+	abstract getStack(
+		options?: { asyncDepth?: number; generated?: boolean; filter?: string } & RefScope,
+	): StackFrameEntry[];
 	abstract searchInScripts(
 		query: string,
 		options?: { scriptId?: string; isRegex?: boolean; caseSensitive?: boolean },
@@ -222,7 +233,7 @@ export abstract class BaseSession implements Session {
 	abstract setVariable(
 		varName: string,
 		value: string,
-		options?: { frame?: string },
+		options?: { frame?: string } & RefScope,
 	): Promise<SetVarResult>;
 	abstract setReturnValue(value: string): Promise<{ value: string; type: string }>;
 	abstract hotpatch(
