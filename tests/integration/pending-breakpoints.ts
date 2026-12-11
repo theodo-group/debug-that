@@ -100,6 +100,20 @@ export function describePendingBreakpoints(runtime: "node" | "bun"): void {
 			}),
 		);
 
+		// V8 stops before a module runs in a pause it takes no step from
+		test.if(runtime === "node")(
+			"stepping goes on from a breakpoint on an ES module's first statement",
+			() =>
+				withEsmLoader("pending-esm-first-step", async (session) => {
+					await session.setBreakpoint(ESM_TARGET, 5);
+					await session.continue();
+					expect(session.getStack()[0]?.line).toBe(5);
+					await session.step("over");
+					expect(session.getStack()[0]?.line).toBe(6);
+					expect(session.getStack()[0]?.file).toContain("esm-target.js");
+				}),
+		);
+
 		test("stepping over the require stops in the file instead of running on", () =>
 			withLoader("pending-step", async (session) => {
 				await session.runTo(LOADER, 4);
