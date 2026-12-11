@@ -6,7 +6,7 @@ import type {
 	Owned,
 } from "../refs/ref-table.ts";
 import type { BreakpointListItem, BreakpointResult } from "../session/session.ts";
-import { NO_SUCH_SCRIPT, STALE_REF, UserError } from "../util/user-error.ts";
+import { alreadyAt, NO_SUCH_SCRIPT, STALE_REF, UserError } from "../util/user-error.ts";
 import type { BreakpointBehavior, BreakpointTarget, InspectorDialect } from "./dialect.ts";
 import type { CdpSession } from "./session.ts";
 
@@ -34,6 +34,7 @@ export async function setBreakpoint(
 	const resolved = !options?.urlRegex
 		? session.resolveToRuntime(file, line, userColumn ?? 0)
 		: null;
+	if (!resolved && !options?.urlRegex) refuseUnmappedSource(session, file, line);
 	const actualFile = resolved?.runtime.file ?? file;
 	const actualLine = resolved?.runtime.line ?? line;
 	const actualColumn =
@@ -66,6 +67,7 @@ export async function setBreakpoint(
 		if (options?.hitCount) meta.hitCount = options.hitCount;
 		if (options?.owner) meta.owner = options.owner;
 
+		refuseWaitingTwice(session, file, line, options?.column);
 		const ref = session.refs.addPendingBreakpoint(meta);
 		await session.pending.guard();
 		return { ref, location: { url: file, line, column: meta.column }, pending: true };
@@ -367,6 +369,7 @@ export async function setLogpoint(
 
 	// Source map translation (source .ts → runtime .js)
 	const resolved = session.resolveToRuntime(file, line, 0);
+	if (!resolved) refuseUnmappedSource(session, file, line);
 	const actualFile = resolved?.runtime.file ?? file;
 	const actualLine = resolved?.runtime.line ?? line;
 
@@ -381,6 +384,7 @@ export async function setLogpoint(
 		if (options?.maxEmissions) meta.maxEmissions = options.maxEmissions;
 		if (options?.owner) meta.owner = options.owner;
 
+		refuseWaitingTwice(session, file, line);
 		const ref = session.refs.addPendingLogpoint(meta);
 		await session.pending.guard();
 		return { ref, location: { url: file, line }, pending: true };
@@ -544,6 +548,18 @@ export async function breakableColumnFrom(
  * (V8 then binds by its url, JSC by its id); an explicit pattern wins over both.
  */
 /**
+ * A source file a map names, on a line the map has no code for or below:
+ * the same line number in the compiled script is another place altogether.
+ */
+function refuseUnmappedSource(session: CdpSession, file: string, line: number): void {
+	if (!session.isMappedSource(file)) return;
+	throw new UserError(
+		`No code at ${file}:${line} or below it, by its source map`,
+		`dbg source ${file}:${line} to pick a line with code`,
+	);
+}
+
+/**
  * The engines take one breakpoint per spot. Refused a second, says which one
  * holds the spot (the agent's own, or one set in the IDE) and how to change it.
  */
@@ -556,11 +572,26 @@ function occupied(session: CdpSession, err: unknown, file: string, line: number)
 	if (!holder) {
 		return new UserError("A breakpoint is already on that spot", "dbg break-ls to see which");
 	}
-	const whose = holder.owner === "ide" ? ", set in the IDE" : "";
-	return new UserError(
-		`${holder.ref} is already at ${file}:${line}${whose}`,
-		`dbg break-rm ${holder.ref}, then set it again to change it`,
-	);
+	return alreadyAt(holder, file, line);
+}
+
+/** A breakpoint already waiting for that line of a file not loaded yet: a second would only repeat it */
+function refuseWaitingTwice(
+	session: CdpSession,
+	file: string,
+	line: number,
+	column?: number,
+): void {
+	const holder = session.refs
+		.listBreakpoints({ pending: true })
+		.find(
+			(e) =>
+				e.meta.kind === "file" &&
+				e.meta.url === file &&
+				e.meta.line === line &&
+				e.meta.column === column,
+		);
+	if (holder) throw alreadyAt({ ref: holder.ref, owner: holder.meta.owner }, file, line);
 }
 
 function breakpointTarget(

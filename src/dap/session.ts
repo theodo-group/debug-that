@@ -19,7 +19,7 @@ import type {
 	SourceOptions,
 } from "../session/session.ts";
 import type { LaunchResult, SessionStatus, StateOptions, StateSnapshot } from "../session/types.ts";
-import { UserError } from "../util/user-error.ts";
+import { alreadyAt, UserError } from "../util/user-error.ts";
 import { DapClient } from "./client.ts";
 import { type CanonicalRuntime, getRuntimeConfig, resolveRuntime } from "./runtimes/index.ts";
 import type { DapConnectPlan, DapRuntimeConfig } from "./runtimes/types.ts";
@@ -206,7 +206,10 @@ export class DapSession extends BaseSession {
 		}
 
 		if (!this._runtimeConfig.attach) {
-			throw new Error(`Runtime "${this._runtime}" does not support attach`);
+			throw new UserError(
+				`Runtime "${this._runtime}" does not attach to a running program`,
+				`dbg launch --runtime ${this._runtime} <program>`,
+			);
 		}
 		this._isAttached = true;
 
@@ -340,6 +343,13 @@ export class DapSession extends BaseSession {
 		this.requirePaused();
 		const command = mode === "into" ? "stepIn" : mode === "out" ? "stepOut" : "next";
 		const thread = { threadId: this._threadId };
+		// Adapters fail this one without a word (lldb-dap: "unknown error")
+		if (mode === "out" && this._stackFrames.length === 1) {
+			throw new UserError(
+				"Nothing to step out to: this is the outermost frame",
+				"dbg continue, or dbg step over",
+			);
+		}
 		await this.resume(command, thread, options.waitForStop === false ? undefined : options);
 	}
 
@@ -389,6 +399,12 @@ export class DapSession extends BaseSession {
 
 		// Resolve short filenames (e.g. "User.java") to full paths via sourcePaths
 		file = this.resolveSourceFile(file);
+
+		// One breakpoint per spot, as on the JavaScript engines
+		const holder = this.breakpoints.find(
+			(bp) => bp.kind === "file" && bp.file === file && bp.line === line,
+		);
+		if (holder) throw alreadyAt(holder, file, line);
 
 		const entry: DapFileBreakpoint = {
 			kind: "file",

@@ -535,6 +535,8 @@ export class BreakpointSync {
 	}
 
 	private samePath(url: string, path: string, session: Session): boolean {
+		// The same name is the same file, on disk or not (a script a vm names)
+		if (url === path) return true;
 		const local = this.pathOf(url, session);
 		return local !== null && (local === path || realPath(local) === realPath(path));
 	}

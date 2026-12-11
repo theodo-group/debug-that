@@ -1,6 +1,7 @@
 import type Protocol from "devtools-protocol/types/protocol.js";
 import { z } from "zod";
 import {
+	MAX_SOURCE_LINE_SLIDE,
 	STATE_WAIT_TIMEOUT_MS,
 	WAIT_MAYBE_PAUSE_TIMEOUT_MS,
 	WAIT_PAUSE_TIMEOUT_MS,
@@ -830,7 +831,18 @@ export class CdpSession extends BaseSession {
 	 * if no mapping is found (caller should use the original coordinates as-is).
 	 */
 	resolveToRuntime(file: string, line: number, column = 0): ResolvedLocation | null {
-		const generated = this.sourceMapResolver.toGenerated(file, line, column);
+		let generated = this.sourceMapResolver.toGenerated(file, line, column);
+		// A source line the compiler left nothing for (a type, a comment): the
+		// next line with code takes its place, as engines do in plain code
+		if (!generated && this.isMappedSource(file)) {
+			for (let below = 1; below <= MAX_SOURCE_LINE_SLIDE && !generated; below++) {
+				generated = this.sourceMapResolver.toGenerated(file, line + below, 0);
+				if (generated) {
+					line += below;
+					column = 0;
+				}
+			}
+		}
 		if (!generated) return null;
 		const scriptInfo = this.scripts.get(generated.scriptId);
 		return {
@@ -842,6 +854,11 @@ export class CdpSession extends BaseSession {
 				column: generated.column,
 			},
 		};
+	}
+
+	/** Whether the file is known only as a source of a loaded script's map, not as a script */
+	isMappedSource(file: string): boolean {
+		return this.sourceMapResolver.findScriptForSource(file) !== null;
 	}
 
 	/**

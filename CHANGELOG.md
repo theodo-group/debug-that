@@ -5,13 +5,16 @@
 ### New Features
 
 - **Debug with your agent in VS Code** — the daemon serves its session over the Debug Adapter Protocol on `<session>.dap.sock`, and the new extension in `vscode-extension/` connects VS Code's debugger to it. One session, one program, one set of breakpoints: `dbg break` shows in the editor's gutter with its condition, a breakpoint set in the editor shows in `dbg break-ls`, and a step or continue on either side moves the other. Removing or disabling a breakpoint in the gutter does so in the session, the agent's included. The agent's commands are echoed in the Debug Console. Works on every runtime dbg debugs: Node.js, Bun, Python, LLDB and Java. `dbg status` says when an IDE is connected, and `dbg break-ls` marks the breakpoints the human set `(set in the IDE)` (`owner` in `--json`).
+- **`dbg attach --runtime lldb <pid>`** attaches LLDB to a running process, to debug the native side of any program: `dbg break-fn uv__run_timers` stops a running `node` in its C++. `dbg stop` detaches and leaves it running.
 - **`dbg restart` keeps breakpoints** — breakpoints and logpoints stay under their refs, conditions and disabled state included, and bind as the new run loads their files. A function breakpoint whose function the new run has not defined yet stays, disabled, for `break-toggle`.
 
 ### Fixes
 
 - **Node.js: stepping from a breakpoint on a module's first statement** — a breakpoint that waited for an ES module and sat on its first statement stopped the program in a pause V8 takes no step from: `step` timed out and `continue` stopped on the same line again. Same for a step that ended as such a module started.
 - **A breakpoint switched off and on again stops the program** on Bun and in source-mapped code: `break-toggle` re-bound it on the source's line instead of the running code's, where nothing was.
-- **A second breakpoint on a spot** is refused with the ref that holds it (`BP#1 is already at app.js:11, set in the IDE`) instead of the engine's error.
+- **A second breakpoint on a spot** is refused with the ref that holds it (`BP#1 is already at app.js:11, set in the IDE`) instead of the engine's error. This holds on every runtime, and for breakpoints waiting for a file not loaded yet, which used to pile up.
+- **A breakpoint on a source line without code** (a type, a comment, in source-mapped code) takes the next line with code, as engines do in plain code. It used to be set on the same line number of the compiled file, an unrelated place. Below the last line with code it is refused.
+- **LLDB: `step out` of the outermost frame** says so instead of `DAP error (stepOut): unknown error`.
 
 ## 0.12.0
 
