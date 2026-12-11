@@ -16,6 +16,8 @@
 - **A workspace opened through a symlink** (VS Code): breakpoints set in the editor bind, the agent's show in the gutter of the file that is open, and a frame opens that file instead of a second tab on its real path.
 - **A source map paired or debug symbols loaded during a pause** refresh the editor's stack at once.
 - **`status` and `launch` show the program's pid** on LLDB and Python, not the debug adapter's.
+- **`launch --brk` and `restart` always stop on the program's first line** (Node.js). Now and then, with breakpoints already set, Node.js reported its start stop inside its own module loader; dbg ran on from it, and the program went to its first breakpoint or to its end.
+- **Executables built by `bun build --compile` on Linux** are recognized as Bun again; they were launched as Node.js programs and exited before a debugger could connect.
 
 - **Node.js: stepping from a breakpoint on a module's first statement** — a breakpoint that waited for an ES module and sat on its first statement stopped the program in a pause V8 takes no step from: `step` timed out and `continue` stopped on the same line again. Same for a step that ended as such a module started.
 - **A breakpoint switched off and on again stops the program** on Bun and in source-mapped code: `break-toggle` re-bound it on the source's line instead of the running code's, where nothing was.

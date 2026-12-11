@@ -156,19 +156,42 @@ async function launcherFor(command: string[], runtime?: RuntimeName): Promise<La
 }
 
 /**
- * Bun and the executables it compiles declare a __BUN segment in their
- * Mach-O header; elsewhere the embedded program ends with Bun's trailer.
+ * Bun and the executables it compiles hold the program in a place of their
+ * own: a __BUN segment in a Mach-O file, a .bun section in an ELF one.
+ * Executables compiled by an older Bun end with its trailer instead.
  */
 async function isBunExecutable(path: string): Promise<boolean> {
 	try {
 		const file = Bun.file(path);
 		const head = Buffer.from(await file.slice(0, 64 * 1024).arrayBuffer());
 		if (head.includes("__BUN")) return true;
+		if ((await elfSectionNames(file, head)).includes(".bun")) return true;
 		const tail = Buffer.from(await file.slice(-4096).arrayBuffer());
 		return tail.includes("---- Bun! ----");
 	} catch {
 		return false;
 	}
+}
+
+/** The names of a 64-bit little-endian ELF file's sections; none for any other file. */
+async function elfSectionNames(file: Bun.BunFile, head: Buffer): Promise<string[]> {
+	const ELF64_LE = Buffer.from([0x7f, 0x45, 0x4c, 0x46, 2, 1]);
+	if (!head.subarray(0, ELF64_LE.length).equals(ELF64_LE)) return [];
+	const tableOffset = Number(head.readBigUInt64LE(0x28));
+	const entrySize = head.readUInt16LE(0x3a);
+	const count = head.readUInt16LE(0x3c);
+	const namesIndex = head.readUInt16LE(0x3e);
+	const table = Buffer.from(
+		await file.slice(tableOffset, tableOffset + entrySize * count).arrayBuffer(),
+	);
+	const entry = (i: number) => table.subarray(i * entrySize, (i + 1) * entrySize);
+	const namesOffset = Number(entry(namesIndex).readBigUInt64LE(0x18));
+	const namesSize = Number(entry(namesIndex).readBigUInt64LE(0x20));
+	const names = Buffer.from(await file.slice(namesOffset, namesOffset + namesSize).arrayBuffer());
+	return Array.from({ length: count }, (_, i) => {
+		const start = entry(i).readUInt32LE(0);
+		return names.toString("latin1", start, names.indexOf(0, start));
+	});
 }
 
 /**

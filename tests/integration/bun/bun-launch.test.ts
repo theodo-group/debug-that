@@ -156,6 +156,7 @@ describe("Bun debugging", () => {
 			await session.launch(["bun", "tests/fixtures/js/simple-app.js"], { brk: true });
 			await session.setBreakpoint("tests/fixtures/js/simple-app.js", 6);
 			await session.continue();
+			await session.waitForState("paused");
 			expect(session.state).toBe("paused");
 			expect(session.pauseInfo?.reason).toBe("breakpoint");
 		}));

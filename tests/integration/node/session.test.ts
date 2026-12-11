@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { CdpSession } from "../../../src/cdp/session.ts";
 import { INSPECTOR_TIMEOUT_MS } from "../../../src/constants.ts";
-import { withSession } from "../../helpers.ts";
+import { processGone, withSession } from "../../helpers.ts";
 
 async function readStderrUntilInspector(stderr: ReadableStream<Uint8Array>): Promise<string> {
 	const reader = stderr.getReader();
@@ -81,15 +81,7 @@ describe("CdpSession integration", () => {
 		expect(session.sessionState).toBe("idle");
 		expect(session.cdp).toBeNull();
 		expect(session.targetPid).toBeNull();
-		await Bun.sleep(100);
-		let alive = false;
-		try {
-			process.kill(pid, 0);
-			alive = true;
-		} catch {
-			alive = false;
-		}
-		expect(alive).toBe(false);
+		await processGone(pid);
 	});
 
 	test("attach connects to running inspector", async () => {

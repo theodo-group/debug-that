@@ -245,14 +245,64 @@ export class NodeDialect implements InspectorDialect {
 		target: ConnectTarget,
 		atFirstStop: () => Promise<void> = async () => {},
 	): Promise<void> {
-		if (!target.isPaused()) {
-			const stopped = target.waitUntilStopped(HELD_PROGRAM_STOPS);
-			await this.cdp.send("Debugger.pause");
-			await this.cdp.send("Runtime.runIfWaitingForDebugger");
-			await stopped;
+		const startStop = await this.watchStartStop();
+		try {
+			if (!target.isPaused()) {
+				const stopped = target.waitUntilStopped(HELD_PROGRAM_STOPS);
+				await this.cdp.send("Debugger.pause");
+				await this.cdp.send("Runtime.runIfWaitingForDebugger");
+				await stopped;
+			}
+			for (let skips = 0; skips < MAX_INTERNAL_PAUSE_SKIPS; skips++) {
+				if (!target.isPaused() || !target.pauseInfo?.url?.startsWith(this.internalUrlPrefix)) break;
+				startStop.missedIfReported();
+				const stopped = target.waitUntilStopped(HELD_PROGRAM_STOPS);
+				await this.cdp.send("Debugger.resume");
+				await stopped;
+			}
+		} finally {
+			await startStop.unwatch();
 		}
-		await this.resumePastInternalScripts(target);
 		if (target.isPaused()) await atFirstStop();
+	}
+
+	/**
+	 * Node.js stops "on start" in the next function it calls once the entry
+	 * module is ready: the program's, usually. Now and then it is one of its
+	 * loader's, when a command of ours is handled in between, and the program
+	 * would run on from there. The stop to take then is the one before the
+	 * program's script runs, which V8 only makes for scripts compiled after it
+	 * was asked to: so it is asked before the program is released. V8 does not
+	 * stay in that stop, but pauses on the script's first statement if asked
+	 * during it.
+	 */
+	private async watchStartStop() {
+		const guarded = this.beforeScriptsBreakpoint !== null;
+		await this.pauseBeforeNewScripts(true);
+		let startReported = false;
+		let missed = false;
+		const onPaused = (p: Protocol.Debugger.PausedEvent) => {
+			// A reason of Node.js's own, not in the protocol's list
+			if ((p.reason as string) === "Break on start") startReported = true;
+			const script = (p.data as { url?: string } | undefined)?.url;
+			if (missed && p.reason === "instrumentation" && !script?.startsWith(this.internalUrlPrefix)) {
+				missed = false;
+				// Sent as the event arrives: before anyone resumes from this stop
+				void this.cdp.send("Debugger.pause").catch(() => {});
+			}
+		};
+		this.cdp.on("Debugger.paused", onPaused);
+		return {
+			/** To call at a stop in Node.js's own code: if it was the start stop, the program's is still to come */
+			missedIfReported: () => {
+				missed = startReported;
+			},
+			unwatch: async () => {
+				this.cdp.off("Debugger.paused", onPaused);
+				// The session's own guard for waiting breakpoints is left as it asked
+				if (!guarded) await this.pauseBeforeNewScripts(false).catch(() => {});
+			},
+		};
 	}
 
 	/**
@@ -271,15 +321,6 @@ export class NodeDialect implements InspectorDialect {
 		const resumed = target.waitUntilResumed();
 		await this.cdp.send("Debugger.resume");
 		await resumed;
-	}
-
-	private async resumePastInternalScripts(target: ConnectTarget): Promise<void> {
-		for (let skips = 0; skips < MAX_INTERNAL_PAUSE_SKIPS; skips++) {
-			if (!target.isPaused() || !target.pauseInfo?.url?.startsWith(this.internalUrlPrefix)) return;
-			const stopped = target.waitUntilStopped();
-			await this.cdp.send("Debugger.resume");
-			await stopped;
-		}
 	}
 
 	/** Follows bound functions to the one they call; null when that one is a builtin without source. */

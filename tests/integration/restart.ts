@@ -26,6 +26,7 @@ export function restartScenarios(runtime: "node" | "bun"): void {
 
 				// The condition came along: line 5 runs with x = 1 and does not stop
 				await session.continue();
+				await session.waitForState("paused");
 				expect(session.getStatus().pauseInfo?.line).toBe(12);
 				expect(session.listBreakpoints().every((bp) => !bp.pending)).toBe(true);
 			}));
@@ -48,6 +49,7 @@ export function restartScenarios(runtime: "node" | "bun"): void {
 
 				await session.restart();
 				await session.continue();
+				await session.waitForState("paused");
 				expect(session.getStatus().pauseInfo?.line).toBe(13);
 				expect(session.listBreakpoints().find((bp) => bp.ref === off.ref)?.disabled).toBe(true);
 				expect(session.listBreakpoints().map((bp) => bp.ref)).toContain(log.ref);
@@ -63,7 +65,11 @@ export function restartScenarios(runtime: "node" | "bun"): void {
 				paused("first", async (session) => {
 					await session.setBreakpoint(FIXTURE, 9);
 					await session.restart();
-					await session.continue();
+					// Now and then Node.js misses its stop before the statement, and the entry is on it
+					if (session.getStack()[0]?.line !== 9) {
+						await session.continue();
+						await session.waitForState("paused");
+					}
 					expect(session.getStack()[0]?.line).toBe(9);
 					await session.step("over");
 					expect(session.getStack()[0]?.line).toBe(10);
@@ -79,6 +85,7 @@ export function restartScenarios(runtime: "node" | "bun"): void {
 				await session.step("over");
 				expect(session.getStack()[0]?.line).not.toBe(first);
 				await session.continue();
+				await session.waitForState("paused");
 				expect(session.getStack()[0]?.line).toBe(13);
 			}));
 
@@ -91,6 +98,7 @@ export function restartScenarios(runtime: "node" | "bun"): void {
 					[bp.ref, 11, false],
 				]);
 				await session.continue();
+				await session.waitForState("paused");
 				expect(session.getStack()[0]?.line).toBe(11);
 
 				// Across a restart too: switched off in one run, on in the next
@@ -98,6 +106,7 @@ export function restartScenarios(runtime: "node" | "bun"): void {
 				await session.restart();
 				await session.toggleBreakpoint(bp.ref);
 				await session.continue();
+				await session.waitForState("paused");
 				expect(session.getStack()[0]?.line).toBe(11);
 			}));
 
