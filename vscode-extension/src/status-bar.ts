@@ -1,7 +1,7 @@
 import { type FSWatcher, watch } from "node:fs";
 import * as vscode from "vscode";
 import { DEBUG_TYPE } from "./configuration";
-import { type DaemonStatus, runningSessions, socketDir, status } from "./daemon";
+import { type DaemonStatus, getSocketDir, runningSessions, status } from "./daemon";
 
 const REFRESH_MS = 2_000;
 
@@ -75,7 +75,7 @@ export class SessionStatusBar implements vscode.Disposable {
 	private watch(): void {
 		if (this.watcher) return;
 		try {
-			this.watcher = watch(socketDir(), () => void this.refresh());
+			this.watcher = watch(getSocketDir(), () => void this.refresh());
 			this.watcher.on("error", () => {
 				this.watcher?.close();
 				this.watcher = null;

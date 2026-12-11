@@ -74,7 +74,8 @@ Start the program yourself and let the agent join with `dbg --session <name>`:
 - **Stopping** an attached session detaches VS Code and leaves the program to
   the agent. Stopping a session VS Code launched ends the program.
 - **The agent stopping** (`dbg stop`) or the program ending ends your debug session.
-- **The agent restarting** (`dbg restart`) keeps your debug session, and your breakpoints.
+- **Restarting**, from either side (`dbg restart`, or Restart in VS Code), keeps your debug
+  session and every breakpoint, yours and the agent's.
 
 ## Settings
 

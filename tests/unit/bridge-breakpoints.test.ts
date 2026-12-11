@@ -2,11 +2,11 @@
 import { describe, expect, test } from "bun:test";
 import { resolve } from "node:path";
 import type { DebugProtocol } from "@vscode/debugprotocol";
+import { BreakpointSync } from "../../src/bridge/breakpoints.ts";
 import {
 	AGENT_BREAKPOINT_EVENT,
 	type AgentBreakpointEventBody,
-	BreakpointSync,
-} from "../../src/bridge/breakpoints.ts";
+} from "../../src/bridge/protocol.ts";
 import { nullLogger } from "../../src/logger/index.ts";
 import type { BreakpointListItem, Session } from "../../src/session/session.ts";
 
@@ -337,70 +337,6 @@ describe("BreakpointSync: the agent's breakpoints", () => {
 });
 
 describe("BreakpointSync: the session's life", () => {
-	test("after a restart, the IDE's breakpoints are set again under the ids it knows", async () => {
-		const { bridge, session, agentEvents, dapEvents, settle, sent, clearSent } = setup(true);
-		await bridge.goLive();
-		const [bp] = await bridge.setSourceBreakpoints(request(FILE, [{ line: 11, condition: "x" }]));
-		session.agentBreak(FILE, 13);
-		await settle();
-		clearSent();
-
-		bridge.hold();
-		session.items = []; // The restart lost them all
-		bridge.changed();
-		await Bun.sleep(5);
-		expect(sent()).toEqual([]); // Nothing is said while held
-
-		await bridge.restore();
-		expect(session.items).toMatchObject([{ line: 11, condition: "x" }]);
-		expect(dapEvents()).toContainEqual({
-			reason: "changed",
-			breakpoint: expect.objectContaining({ id: bp?.id, verified: true }),
-		});
-		// The agent's went with the restart
-		expect(agentEvents().map((e) => e.reason)).toEqual(["removed"]);
-	});
-
-	test("after a restart that hands refs out from 1 again, nothing is mistaken for something else", async () => {
-		const { bridge, session, agentEvents, dapEvents, settle } = setup(true);
-		await bridge.goLive();
-		session.agentBreak(FILE, 5); // BP#1, the agent's
-		await settle();
-		await bridge.setSourceBreakpoints(request(FILE, [{ line: 5 }])); // the editor takes it
-		const [, mine] = await bridge.setSourceBreakpoints(request(FILE, [{ line: 5 }, { line: 11 }])); // BP#2
-		const agentId = agentEvents()[0]?.breakpoint.id;
-
-		bridge.hold();
-		session.items = [];
-		session.next = 1; // As the session's ref table after stop()
-		await bridge.restore();
-		// The IDE's own comes back (as BP#1 now) under the id the IDE knows; the agent's
-		// went with the restart, held by the editor or not, and is said to be gone
-		expect(session.items.map((i) => [i.ref, i.line])).toEqual([["BP#1", 11]]);
-		expect(agentId).toBeDefined();
-		expect(agentEvents().at(-1)).toMatchObject({ reason: "removed", breakpoint: { id: agentId } });
-		const restored = dapEvents()
-			.filter((e) => e.reason === "changed")
-			.map((e) => e.breakpoint.id);
-		expect(restored).toContain(mine?.id);
-		expect(restored).not.toContain(agentId);
-	});
-
-	test("the IDE's requests made during a restart wait for its breakpoints to come back", async () => {
-		const { bridge, session } = setup(true);
-		await bridge.goLive();
-		await bridge.setSourceBreakpoints(request(FILE, [{ line: 11 }]));
-		bridge.hold();
-		session.items = [];
-		const during = bridge.setSourceBreakpoints(request(FILE, [{ line: 11 }, { line: 13 }]));
-		await Bun.sleep(5);
-		expect(session.items).toEqual([]); // Held: nothing to set it in yet
-		await bridge.restore();
-		const result = await during;
-		expect(result.map((bp) => bp.verified)).toEqual([true, true]);
-		expect(session.items.map((i) => i.line)).toEqual([11, 13]);
-	});
-
 	test("when the IDE leaves, its breakpoints leave the session, the agent's stay", async () => {
 		const { bridge, session, settle } = setup(true);
 		await bridge.goLive();

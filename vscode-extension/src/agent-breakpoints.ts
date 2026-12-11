@@ -1,24 +1,9 @@
 import * as vscode from "vscode";
-
-/** Sent by the bridge (src/bridge/breakpoints.ts in debug-that) */
-export const AGENT_BREAKPOINT_EVENT = "debugThat/agentBreakpoint";
-
-interface AgentBreakpoint {
-	id: number;
-	path?: string;
-	functionName?: string;
-	line?: number;
-	column?: number;
-	condition?: string;
-	hitCondition?: string;
-	logMessage?: string;
-	enabled: boolean;
-}
-
-interface AgentBreakpointEvent {
-	reason: "new" | "changed" | "removed";
-	breakpoint: AgentBreakpoint;
-}
+import {
+	AGENT_BREAKPOINT_EVENT,
+	type AgentBreakpointEventBody,
+	type ShownBreakpoint,
+} from "../../src/bridge/protocol";
 
 /**
  * The agent's breakpoints in the editor. DAP's own `breakpoint` event cannot
@@ -49,7 +34,7 @@ export class AgentBreakpoints implements vscode.Disposable {
 
 	private received(e: vscode.DebugSessionCustomEvent): void {
 		if (e.event !== AGENT_BREAKPOINT_EVENT) return;
-		const { reason, breakpoint } = e.body as AgentBreakpointEvent;
+		const { reason, breakpoint } = e.body as AgentBreakpointEventBody;
 		let byId = this.added.get(e.session.id);
 		if (!byId) {
 			byId = new Map();
@@ -81,7 +66,7 @@ export class AgentBreakpoints implements vscode.Disposable {
 	}
 }
 
-function toVsCode(bp: AgentBreakpoint): vscode.Breakpoint | null {
+function toVsCode(bp: ShownBreakpoint): vscode.Breakpoint | null {
 	if (bp.functionName) {
 		return new vscode.FunctionBreakpoint(
 			bp.functionName,

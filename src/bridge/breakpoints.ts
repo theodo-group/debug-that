@@ -4,40 +4,17 @@ import type { DebugProtocol } from "@vscode/debugprotocol";
 import type { Logger } from "../logger/index.ts";
 import type { BreakpointListItem, Session } from "../session/session.ts";
 import {
+	AGENT_BREAKPOINT_EVENT,
+	type AgentBreakpointEventBody,
+	type ShownBreakpoint,
+} from "./protocol.ts";
+import {
 	hitCountOf,
 	localPath,
 	logMessageToTemplate,
 	pathBySuffix,
 	templateToLogMessage,
 } from "./translate.ts";
-
-/** A breakpoint as the IDE shows it */
-export interface ShownBreakpoint {
-	id: number;
-	/** Where a source breakpoint is; a function breakpoint has a name instead */
-	path?: string;
-	functionName?: string;
-	line?: number;
-	column?: number;
-	condition?: string;
-	hitCondition?: string;
-	logMessage?: string;
-	enabled: boolean;
-	verified: boolean;
-	message?: string;
-}
-
-/**
- * The event that hands the debug-that extension a breakpoint the agent set,
- * removed or toggled, in full: the extension adds it to the editor with its
- * condition and log message, which DAP's own `breakpoint` event cannot carry.
- */
-export const AGENT_BREAKPOINT_EVENT = "debugThat/agentBreakpoint";
-
-export interface AgentBreakpointEventBody {
-	reason: "new" | "changed" | "removed";
-	breakpoint: ShownBreakpoint;
-}
 
 interface Tracked {
 	ref: string;
@@ -48,10 +25,6 @@ interface Tracked {
 	shown: ShownBreakpoint;
 	/** Lines the IDE may name it by: the one asked for and the one it bound on */
 	lines: Set<number>;
-	/** What the IDE asked for, to ask again when the session lost it (a restart) */
-	request?:
-		| { path: string; breakpoint: DebugProtocol.SourceBreakpoint }
-		| { function: DebugProtocol.FunctionBreakpoint };
 }
 
 export interface BreakpointSyncOptions {
@@ -77,11 +50,6 @@ export class BreakpointSync {
 	private queue: Promise<unknown> = Promise.resolve();
 	/** Told to the IDE only once its configuration is done */
 	private live = false;
-	/** Held while the session restarts, when its breakpoint set is briefly gone */
-	private held = false;
-	/** What the IDE's requests wait for while held */
-	private holding: Promise<void> = Promise.resolve();
-	private releaseHold: () => void = () => {};
 	private reconcileScheduled = false;
 
 	constructor(
@@ -95,7 +63,6 @@ export class BreakpointSync {
 	async setSourceBreakpoints(
 		args: DebugProtocol.SetBreakpointsArguments,
 	): Promise<DebugProtocol.Breakpoint[]> {
-		await this.holding; // A restart's breakpoints come back first
 		return this.enqueue(() => this.applySource(args));
 	}
 
@@ -103,7 +70,6 @@ export class BreakpointSync {
 	async setFunctionBreakpoints(
 		args: DebugProtocol.SetFunctionBreakpointsArguments,
 	): Promise<DebugProtocol.Breakpoint[]> {
-		await this.holding;
 		return this.enqueue(() => this.applyFunctions(args.breakpoints));
 	}
 
@@ -125,53 +91,6 @@ export class BreakpointSync {
 				this.options.log.warn("breakpoint.reconcile.failed", { error: String(err) });
 			});
 		}, 0);
-	}
-
-	/** The session restarts: its breakpoints are gone until it is back */
-	hold(): void {
-		if (this.held) return;
-		this.held = true;
-		this.holding = new Promise((resolve) => {
-			this.releaseHold = resolve;
-		});
-	}
-
-	/** The restart failed: nothing comes back, and nothing waits for it */
-	abandonHold(): void {
-		this.held = false;
-		this.releaseHold();
-	}
-
-	/**
-	 * The session is back: sets again what the IDE asked for and the restart
-	 * lost, under the ids the IDE knows, then tells it what else changed.
-	 */
-	restore(): Promise<void> {
-		return this.enqueue(async () => {
-			const session = this.session();
-			if (session) {
-				// Everything the session lost goes first: its refs are handed out again from 1
-				const live = new Set(session.listBreakpoints().map((item) => item.ref));
-				const lost = [...this.tracked.values()].filter((tracked) => !live.has(tracked.ref));
-				for (const tracked of lost) {
-					this.tracked.delete(tracked.ref);
-					if (tracked.origin === "agent") this.announce("removed", tracked.shown);
-				}
-				for (const tracked of lost) {
-					const request = tracked.origin === "ide" ? tracked.request : undefined;
-					if (!request) continue;
-					const id = tracked.shown.id;
-					const shown =
-						"function" in request
-							? await this.createFunction(session, request.function, id)
-							: await this.createSource(session, request.path, request.breakpoint, id);
-					this.options.send("breakpoint", { reason: "changed", breakpoint: this.toDap(shown) });
-				}
-			}
-			this.held = false;
-			this.releaseHold();
-			await this.reconcile();
-		});
 	}
 
 	/** The IDE leaves: its breakpoints leave the session with it */
@@ -345,8 +264,8 @@ export class BreakpointSync {
 		session: Session,
 		path: string,
 		want: DebugProtocol.SourceBreakpoint,
-		id = this.nextId++,
 	): Promise<ShownBreakpoint> {
+		const id = this.nextId++;
 		const condition = want.condition?.trim() || undefined;
 		try {
 			const result = want.logMessage
@@ -376,7 +295,6 @@ export class BreakpointSync {
 				acknowledged: true,
 				shown,
 				lines: new Set([want.line, result.location.line]),
-				request: { path, breakpoint: want },
 			});
 			this.options.log.info("breakpoint.set.by.ide", { ref: result.ref, path, line: want.line });
 			return shown;
@@ -388,8 +306,8 @@ export class BreakpointSync {
 	private async createFunction(
 		session: Session,
 		want: DebugProtocol.FunctionBreakpoint,
-		id = this.nextId++,
 	): Promise<ShownBreakpoint> {
+		const id = this.nextId++;
 		const failed = (message: string): ShownBreakpoint => ({
 			id,
 			functionName: want.name,
@@ -427,7 +345,6 @@ export class BreakpointSync {
 				acknowledged: true,
 				shown,
 				lines: new Set(),
-				request: { function: want },
 			});
 			return shown;
 		} catch (err) {
@@ -438,7 +355,7 @@ export class BreakpointSync {
 	/** Tells the IDE of the session's breakpoints it has not heard of, or heard of differently */
 	private async reconcile(): Promise<void> {
 		const session = this.session();
-		if (!this.live || this.held || !session) return;
+		if (!this.live || !session) return;
 		const seen = new Set<string>();
 		for (const item of session.listBreakpoints()) {
 			const tracked = this.tracked.get(item.ref);

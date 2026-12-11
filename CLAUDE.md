@@ -28,6 +28,7 @@ src/
     connection.ts # IdeConnection: DAP requests -> Session, Session events -> DAP events
     breakpoints.ts # BreakpointSync: one breakpoint set between IDE and session
     inspection.ts # PauseView: frames/scopes/variables in the IDE's own RefTable
+    protocol.ts   # What bridge and extension agree on beyond DAP; imported by both
     wire.ts       # DAP framing over a Bun socket
   cdp/          # Chrome DevTools Protocol (Node.js / Bun)
     session.ts    # CdpSession (extends BaseSession)

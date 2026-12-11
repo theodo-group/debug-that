@@ -253,6 +253,20 @@ export class RefTable {
 		}
 	}
 
+	/**
+	 * A bound breakpoint or logpoint waits again: its target is gone (a
+	 * restart) and it binds anew, under the same ref, once its file loads.
+	 */
+	unbind(ref: string): void {
+		const entry = this.entries.get(ref);
+		if (!entry || entry.pending) return;
+		if (entry.type === "BP") {
+			this.entries.set(ref, { ref, type: "BP", pending: true, name: entry.name, meta: entry.meta });
+		} else if (entry.type === "LP") {
+			this.entries.set(ref, { ref, type: "LP", pending: true, name: entry.name, meta: entry.meta });
+		}
+	}
+
 	// ── Cleanup ───────────────────────────────────────────────────
 
 	remove(ref: string): boolean {
@@ -281,6 +295,14 @@ export class RefTable {
 	clearAll(): void {
 		this.entries.clear();
 		this.counters = { v: 1, f: 0, o: 1, BP: 1, LP: 1, HS: 1 };
+	}
+
+	/** Forgets what named the target's values; breakpoints and logpoints keep their refs */
+	clearAllButBreakpoints(): void {
+		for (const [key, entry] of this.entries) {
+			if (entry.type !== "BP" && entry.type !== "LP") this.entries.delete(key);
+		}
+		this.counters = { ...this.counters, v: 1, f: 0, o: 1, HS: 1 };
 	}
 
 	/** Raw list by type. Prefer listBreakpoints() for BP/LP. */

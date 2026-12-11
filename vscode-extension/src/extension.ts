@@ -2,7 +2,7 @@ import * as vscode from "vscode";
 import { AdapterFactory } from "./adapter";
 import { AgentBreakpoints } from "./agent-breakpoints";
 import { attachTo, ConfigurationProvider, DEBUG_TYPE } from "./configuration";
-import { logPath, runningSessions, status } from "./daemon";
+import { getLogPath, runningSessions, status } from "./daemon";
 import { SessionStatusBar } from "./status-bar";
 
 /**
@@ -41,7 +41,7 @@ async function attach(named?: string): Promise<void> {
 async function openLog(): Promise<void> {
 	const session = await pickSession("Open the log of which session?");
 	if (!session) return;
-	const document = await vscode.workspace.openTextDocument(logPath(session));
+	const document = await vscode.workspace.openTextDocument(getLogPath(session));
 	await vscode.window.showTextDocument(document);
 }
 

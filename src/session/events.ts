@@ -5,14 +5,14 @@ import type { ConsoleMessage, ExceptionEntry, PauseInfo } from "./types.ts";
  * (the DAP bridge an IDE connects to) instead of asking after each command.
  */
 export interface SessionEventMap {
-	/** A launch or attach reached its target */
+	/** A launch or attach reached its target, a restart included */
 	started: undefined;
 	/** Stopped, with the stack ready to read: a breakpoint, a step, an exception, a pause */
 	paused: PauseInfo;
 	/** Running again */
 	resumed: undefined;
-	/** The target is gone: it exited, was detached from, or is being restarted */
-	ended: { exitCode?: number; restarting?: boolean };
+	/** The target is gone: it exited or was detached from. A restart is not an end: it resumes, then pauses or runs */
+	ended: { exitCode?: number };
 	/** A breakpoint or logpoint was added, removed, toggled or bound; listBreakpoints() has the set */
 	breakpointsChanged: undefined;
 	/** Output the target printed */

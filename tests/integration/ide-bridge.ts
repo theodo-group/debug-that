@@ -401,20 +401,32 @@ export function describeIdeBridge(runtime: "node" | "bun"): void {
 	});
 
 	describe(`IDE bridge: the program's life (${runtime})`, () => {
-		test("an agent restart keeps the IDE's session and puts its breakpoints back", () =>
+		test("an agent restart keeps the IDE's session and everyone's breakpoints", () =>
 			coDebug("restart", async (agent, ide) => {
 				await ide.start("attach", {}, { [FILE]: [{ line: 13 }] });
+				const added = ide.next<BreakpointBody>("breakpoint", (e) => e.reason === "new");
+				await agent.run("break", `${FILE}:11`);
+				await added;
+				const before = await agent.json<BreakLsItem[]>("break-ls");
+
 				const entry = ide.next<StoppedBody>("stopped");
 				await agent.run("restart");
 				expect((await entry).reason).toBe("entry");
 				expect(ide.received("terminated")).toEqual([]);
-				const list = await agent.json<BreakLsItem[]>("break-ls");
-				expect(list.map((bp) => bp.line)).toEqual([13]);
-				// The breakpoint is the one the IDE holds, under the same id
-				const ids = ide.received<BreakpointBody>("breakpoint").map((e) => e.breakpoint.id);
-				expect(new Set(ids).size).toBeLessThanOrEqual(1);
+				// The same breakpoints under the same refs, and none the IDE was told is gone
+				const after = await agent.json<BreakLsItem[]>("break-ls");
+				expect(after.map((bp) => [bp.ref, bp.line])).toEqual(before.map((bp) => [bp.ref, bp.line]));
+				expect(after.map((bp) => bp.line).sort()).toEqual([11, 13]);
+				const removed = ide
+					.received<BreakpointBody>("breakpoint")
+					.filter((e) => e.reason === "removed");
+				expect(removed).toEqual([]);
 
-				const stopped = ide.next<StoppedBody>("stopped");
+				let stopped = ide.next<StoppedBody>("stopped");
+				await ide.send("continue", { threadId: 1 });
+				expect((await stopped).reason).toBe("breakpoint");
+				expect((await ide.topFrame()).line).toBe(11);
+				stopped = ide.next<StoppedBody>("stopped");
 				await ide.send("continue", { threadId: 1 });
 				expect((await stopped).reason).toBe("breakpoint");
 				expect((await ide.topFrame()).line).toBe(13);

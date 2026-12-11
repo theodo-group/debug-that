@@ -433,6 +433,52 @@ export async function setExceptionPause(
 	await session.cdp.send("Debugger.setPauseOnExceptions", { state: cdpState });
 }
 
+// ── Across a restart ──────────────────────────────────────────────
+
+/**
+ * Before a restart: every bound breakpoint and logpoint waits again, under
+ * its ref, for the program's next run. Disabled ones stay as they are.
+ */
+export function suspendBreakpoints(session: CdpSession): void {
+	for (const entry of session.refs.listBreakpoints({ pending: false })) {
+		session.refs.unbind(entry.ref);
+	}
+}
+
+/**
+ * Connected, before the program runs: binds what waits and no file's load
+ * will bind (function and pattern breakpoints), and guards the files the
+ * rest wait for. A function the new run has not defined yet cannot be
+ * bound: its breakpoint stays, disabled, for break-toggle once it is.
+ */
+export async function resumeBreakpoints(session: CdpSession): Promise<void> {
+	const waiting = session.refs.listBreakpoints({ pending: true });
+	if (waiting.length === 0) return;
+	for (const entry of waiting) {
+		const meta = entry.meta;
+		if (meta.kind === "file" && !meta.urlRegex) continue;
+		try {
+			if (meta.kind === "function") {
+				session.refs.bind(entry.ref, await session.functionBreakpoints.rebind(meta));
+			} else {
+				const r = await session.dialect.setBreakpoint(
+					breakpointTarget(session, { urlRegex: meta.urlRegex }),
+					{
+						line: meta.line,
+						column: meta.column === undefined ? undefined : meta.column - 1,
+						...behaviorOf(entry),
+					},
+				);
+				session.refs.bind(entry.ref, r.breakpointId);
+			}
+		} catch {
+			session.disabledBreakpoints.set(entry.ref, toDisabled(entry, ""));
+			session.refs.remove(entry.ref);
+		}
+	}
+	await session.pending.guard();
+}
+
 // ── Types ─────────────────────────────────────────────────────────
 
 export type DisabledBreakpoint =

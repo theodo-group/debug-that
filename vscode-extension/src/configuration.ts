@@ -1,11 +1,9 @@
 import * as path from "node:path";
 import type * as vscode from "vscode";
+import { EXTENSION_ARGUMENT, EXTENSION_PROTOCOL } from "../../src/bridge/protocol";
 import { runningSessions } from "./daemon";
 
 export const DEBUG_TYPE = "debug-that";
-
-/** Tells the bridge it talks to this extension, which takes the agent's breakpoints in full */
-const EXTENSION_PROTOCOL = 1;
 
 /**
  * Fills in what a debug-that configuration leaves out, and offers one
@@ -25,7 +23,8 @@ export class ConfigurationProvider implements vscode.DebugConfigurationProvider 
 		const resolved: vscode.DebugConfiguration = {
 			...config,
 			session: config.session || "default",
-			__debugThatExtension: EXTENSION_PROTOCOL,
+			// Tells the bridge it talks to this extension, which takes the agent's breakpoints in full
+			[EXTENSION_ARGUMENT]: EXTENSION_PROTOCOL,
 		};
 		const cwd = folder?.uri.fsPath;
 		if (resolved.request === "launch" && typeof resolved.program === "string" && cwd) {

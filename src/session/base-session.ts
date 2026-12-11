@@ -138,10 +138,12 @@ export abstract class BaseSession implements Session {
 	 * Reset shared state to idle. Subclasses should call this in their stop()
 	 * implementations after performing protocol-specific cleanup.
 	 */
-	protected resetState(): void {
+	/** `keepBreakpoints`: the target is replaced by its next run (a restart), which they are for */
+	protected resetState(options: { keepBreakpoints?: boolean } = {}): void {
 		this.state = "idle";
 		this.pauseInfo = null;
-		this.refs.clearAll();
+		if (options.keepBreakpoints) this.refs.clearAllButBreakpoints();
+		else this.refs.clearAll();
 		this.consoleMessages = [];
 		this.exceptionEntries = [];
 	}
@@ -163,7 +165,7 @@ export abstract class BaseSession implements Session {
 	abstract attach(target: string): Promise<{ wsUrl: string }>;
 	abstract getStatus(): SessionStatus;
 	abstract stop(): Promise<void>;
-	abstract restart(): Promise<LaunchResult>;
+	abstract restart(options?: { brk?: boolean }): Promise<LaunchResult>;
 
 	abstract continue(options?: WaitForStopOptions): Promise<void>;
 	abstract step(mode: "over" | "into" | "out", options?: WaitForStopOptions): Promise<void>;

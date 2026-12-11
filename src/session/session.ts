@@ -235,7 +235,12 @@ export interface Session {
 	applyPendingConfig(config: PendingConfig): void;
 	getStatus(): SessionStatus;
 	stop(): Promise<void>;
-	restart(): Promise<LaunchResult>;
+	/**
+	 * Runs the launched program again from its start. Breakpoints and logpoints
+	 * stay, under their refs, and bind as the new run loads their files.
+	 * `brk` overrides, for this run, whether the launch pauses on entry.
+	 */
+	restart(options?: { brk?: boolean }): Promise<LaunchResult>;
 
 	// ── Execution control ─────────────────────────────────────────
 	continue(options?: WaitForStopOptions): Promise<void>;

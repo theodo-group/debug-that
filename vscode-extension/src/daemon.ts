@@ -3,11 +3,14 @@ import { existsSync, openSync, readdirSync } from "node:fs";
 import * as net from "node:net";
 import * as os from "node:os";
 import * as path from "node:path";
+import { getDapSocketPath, getLogPath, getSocketDir, getSocketPath } from "../../src/daemon/paths";
+
+export { getDapSocketPath, getLogPath, getSocketDir };
 
 /**
  * The debug-that daemon of a session, seen from the editor: where its
- * sockets are, what it reports, and starting one when none runs. Kept in
- * step with src/daemon/paths.ts in debug-that.
+ * sockets are (as the daemon itself places them), what it reports, and
+ * starting one when none runs.
  */
 
 const STATUS_TIMEOUT_MS = 2_000;
@@ -21,28 +24,10 @@ export interface DaemonStatus {
 	ideConnected?: boolean;
 }
 
-/** Where daemons keep their sockets */
-export function socketDir(): string {
-	const xdg = process.env.XDG_RUNTIME_DIR;
-	if (xdg) return path.join(xdg, "debug-that");
-	const tmp = process.env.TMPDIR || "/tmp";
-	return path.join(tmp, `debug-that-${process.getuid?.() ?? 0}`);
-}
-
-/** The socket an editor speaks DAP on */
-export function dapSocketPath(session: string): string {
-	return path.join(socketDir(), `${session}.dap.sock`);
-}
-
-/** The session's log, for when something goes wrong */
-export function logPath(session: string): string {
-	return path.join(socketDir(), `${session}.log`);
-}
-
 /** The sessions whose daemon listens for an editor */
 export function runningSessions(): string[] {
 	try {
-		return readdirSync(socketDir())
+		return readdirSync(getSocketDir())
 			.filter((name) => name.endsWith(".dap.sock"))
 			.map((name) => name.slice(0, -".dap.sock".length))
 			.sort();
@@ -54,7 +39,7 @@ export function runningSessions(): string[] {
 /** What the daemon says of its session; null when it does not answer */
 export function status(session: string): Promise<DaemonStatus | null> {
 	return new Promise((resolve) => {
-		const socket = net.connect(path.join(socketDir(), `${session}.sock`));
+		const socket = net.connect(getSocketPath(session));
 		let reply = "";
 		const done = (value: DaemonStatus | null) => {
 			socket.destroy();
@@ -117,7 +102,7 @@ export async function startDaemon(
 	session: string,
 	cwd: string | undefined,
 ): Promise<void> {
-	const log = openSync(logPath(session), "a");
+	const log = openSync(getLogPath(session), "a");
 	const child = spawn(cli.command, [...cli.args, "--daemon", session], {
 		cwd,
 		detached: true,
@@ -129,9 +114,9 @@ export async function startDaemon(
 	child.unref();
 	const listening = (async () => {
 		const deadline = Date.now() + START_TIMEOUT_MS;
-		while (!(await status(session)) || !existsSync(dapSocketPath(session))) {
+		while (!(await status(session)) || !existsSync(getDapSocketPath(session))) {
 			if (Date.now() > deadline) {
-				throw new Error(`The debug-that daemon did not start; see ${logPath(session)}`);
+				throw new Error(`The debug-that daemon did not start; see ${getLogPath(session)}`);
 			}
 			await new Promise((r) => setTimeout(r, 50));
 		}

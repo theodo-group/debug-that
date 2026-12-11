@@ -1,6 +1,6 @@
 import type Protocol from "devtools-protocol/types/protocol.js";
 import type { Logger } from "../logger/index.ts";
-import type { RefTable } from "../refs/ref-table.ts";
+import type { BreakpointMeta, FileMeta, LogpointMeta, RefTable } from "../refs/ref-table.ts";
 import type { ResolvedLocation } from "../session/types.ts";
 import type { SourceMapResolver } from "../sourcemap/resolver.ts";
 import type { CdpClient } from "./client.ts";
@@ -62,7 +62,7 @@ export class PendingBreakpoints {
 		const files = new Set(
 			this.host.refs
 				.listBreakpoints({ pending: true })
-				.flatMap((e) => (e.meta.kind === "file" ? [e.meta.url] : [])),
+				.flatMap((e) => (waitsForFile(e.meta) ? [e.meta.url] : [])),
 		);
 		// Entry breakpoints cover files loaded under their own name; the
 		// instrumentation pause (V8, ES modules) also covers bundles
@@ -151,7 +151,7 @@ export class PendingBreakpoints {
 		if (!this.host.cdp) return;
 		for (const entry of this.host.refs.listBreakpoints({ pending: true })) {
 			const meta = entry.meta;
-			if (meta.kind !== "file") continue; // bound by name or path, not by script
+			if (!waitsForFile(meta)) continue; // bound by name, path or pattern, not by script
 			if (this.host.findScriptUrl(meta.url) !== scriptUrl) continue;
 
 			const pinned = meta.column;
@@ -224,4 +224,11 @@ export class PendingBreakpoints {
 			map: this.host.sourceMapResolver.getInfo(scriptId)?.mapUrl ?? "",
 		});
 	}
+}
+
+/** Whether a waiting breakpoint binds as its file loads; function and pattern ones bind without one */
+function waitsForFile(
+	meta: BreakpointMeta | LogpointMeta,
+): meta is (BreakpointMeta | LogpointMeta) & FileMeta {
+	return meta.kind === "file" && !meta.urlRegex;
 }

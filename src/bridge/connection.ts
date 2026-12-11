@@ -5,6 +5,7 @@ import type { PauseInfo } from "../session/types.ts";
 import { UserError } from "../util/user-error.ts";
 import { BreakpointSync } from "./breakpoints.ts";
 import { PauseView } from "./inspection.ts";
+import { EXTENSION_ARGUMENT } from "./protocol.ts";
 import { describePause, stopReason } from "./translate.ts";
 import type { DapWire } from "./wire.ts";
 
@@ -38,7 +39,7 @@ interface StartArguments {
 	/** Attach: wait for the agent to start a program when none runs yet (default true) */
 	waitForSession?: boolean;
 	/** Set by the debug-that extension, which takes the agent's breakpoints in full */
-	__debugThatExtension?: number;
+	[EXTENSION_ARGUMENT]?: number;
 }
 
 const THREAD_ID = 1;
@@ -54,7 +55,6 @@ export class IdeConnection {
 	private phase: "new" | "configuring" | "live" | "ended" = "new";
 	private mode: "launch" | "attach" | null = null;
 	private stopOnEntry = true;
-	private restarting = false;
 	/** The target ended, or was ended for this IDE: nothing of it is left to release */
 	private targetGone = false;
 	private closing$: Promise<void> | null = null;
@@ -274,7 +274,8 @@ export class IdeConnection {
 		if (!session.features.restart) {
 			throw new Error("This runtime cannot restart its program; stop it and launch again");
 		}
-		await session.restart();
+		// What the IDE launched to run runs again; anything else restarts as it was launched
+		await session.restart(this.mode === "launch" && !this.stopOnEntry ? { brk: false } : {});
 	}
 
 	private async disconnect(args: DebugProtocol.DisconnectArguments): Promise<void> {
@@ -311,7 +312,7 @@ export class IdeConnection {
 		this.unsubscribe = [
 			events.on("paused", (info) => {
 				this.view.reset();
-				if (this.phase === "live" && !this.restarting) this.announcePause(info);
+				if (this.phase === "live") this.announcePause(info);
 			}),
 			events.on("resumed", () => {
 				this.view.reset();
@@ -321,36 +322,11 @@ export class IdeConnection {
 			}),
 			events.on("ended", (ended) => {
 				this.view.reset();
-				if (ended.restarting) {
-					this.restarting = true;
-					this.breakpoints.hold();
-					this.console("[dbg] restarting the program");
-					this.send("continued", { threadId: THREAD_ID, allThreadsContinued: true });
-					return;
-				}
-				this.restarting = false;
-				this.breakpoints.abandonHold();
 				this.targetGone = true;
 				if (this.phase === "ended") return;
 				this.phase = "ended";
 				if (ended.exitCode !== undefined) this.send("exited", { exitCode: ended.exitCode });
 				this.send("terminated");
-			}),
-			events.on("started", () => {
-				if (!this.restarting) return;
-				this.restarting = false;
-				this.breakpoints
-					.restore()
-					.then(async () => {
-						const status = session.getStatus();
-						if (this.phase !== "live" || status.state !== "paused") return;
-						if (this.mode === "launch" && !this.stopOnEntry) {
-							await session.continue({ waitForStop: false });
-						} else {
-							this.announcePause(status.pauseInfo ?? { reason: "entry" });
-						}
-					})
-					.catch((err) => this.log.warn("restart.restore.failed", { error: String(err) }));
 			}),
 			events.on("breakpointsChanged", () => this.breakpoints.changed()),
 			events.on("console", (message) => {
@@ -383,7 +359,7 @@ export class IdeConnection {
 	}
 
 	private useExtension(args: StartArguments): void {
-		this.extension = typeof args.__debugThatExtension === "number";
+		this.extension = typeof args[EXTENSION_ARGUMENT] === "number";
 		this.breakpoints = this.newBreakpointSync();
 	}
 
