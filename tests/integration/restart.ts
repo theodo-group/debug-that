@@ -82,6 +82,25 @@ export function restartScenarios(runtime: "node" | "bun"): void {
 				expect(session.getStack()[0]?.line).toBe(13);
 			}));
 
+		test("a breakpoint switched off and on again still stops the program", () =>
+			paused("reenabled", async (session) => {
+				const bp = await session.setBreakpoint(FIXTURE, 11);
+				await session.toggleBreakpoint(bp.ref);
+				await session.toggleBreakpoint(bp.ref);
+				expect(session.listBreakpoints().map((b) => [b.ref, b.line, b.disabled ?? false])).toEqual([
+					[bp.ref, 11, false],
+				]);
+				await session.continue();
+				expect(session.getStack()[0]?.line).toBe(11);
+
+				// Across a restart too: switched off in one run, on in the next
+				await session.toggleBreakpoint(bp.ref);
+				await session.restart();
+				await session.toggleBreakpoint(bp.ref);
+				await session.continue();
+				expect(session.getStack()[0]?.line).toBe(11);
+			}));
+
 		test("observers see it resume and pause again, never end", () =>
 			paused("events", async (session) => {
 				const seen: SessionEventName[] = [];

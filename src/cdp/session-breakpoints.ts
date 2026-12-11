@@ -281,15 +281,17 @@ async function reEnableBreakpoint(
 ): Promise<void> {
 	if (!session.cdp) return;
 
-	// If the breakpoint was pending when disabled, restore as pending
-	if (entry.wasPending) {
+	// A file breakpoint comes back as one that waits for its file, and binds
+	// at once when the file is loaded: on the line its source map gives, as
+	// when it was set. (What the entry shows is the source's file and line.)
+	if (entry.wasPending || (entry.meta.kind === "file" && !entry.meta.urlRegex)) {
 		if (entry.type === "BP") {
 			session.refs.addPendingBreakpoint(entry.meta, ref);
 		} else {
 			session.refs.addPendingLogpoint(entry.meta, ref);
 		}
 		session.disabledBreakpoints.delete(ref);
-		await session.pending.guard();
+		await session.pending.bindLoaded();
 		return;
 	}
 
