@@ -4,9 +4,15 @@ import { CdpSession } from "../../../src/cdp/session.ts";
 describe("attach by pid", () => {
 	test("opens the inspector of a Node.js program started without one", async () => {
 		const node = Bun.spawn(
-			["node", "-e", "globalThis.ticks = 0; setInterval(() => { globalThis.ticks++; }, 10)"],
-			{ stdout: "ignore", stderr: "ignore" },
+			[
+				"node",
+				"-e",
+				"globalThis.ticks = 0; setInterval(() => { globalThis.ticks++; }, 10); console.log('up')",
+			],
+			{ stdout: "pipe", stderr: "ignore" },
 		);
+		// Until Node.js is up, the signal that opens its inspector ends it instead
+		await node.stdout.getReader().read();
 		const session = new CdpSession("test-attach-pid");
 		try {
 			const attached = await session.attach(`pid:${node.pid}`);
