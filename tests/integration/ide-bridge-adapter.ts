@@ -28,7 +28,7 @@ export interface AdapterProgram {
 }
 
 /**
- * The bridge over a session that is itself a DAP client (debugpy, lldb-dap):
+ * The bridge over a session that is itself a DAP client (debugpy, lldb-dap, the Java adapter):
  * the IDE sees what the adapter reports, through the session, as the agent does.
  */
 export function describeIdeBridgeOnAdapter(program: AdapterProgram): void {
@@ -64,7 +64,8 @@ export function describeIdeBridgeOnAdapter(program: AdapterProgram): void {
 					frameId: top.id,
 					context: "watch",
 				});
-				expect(evaluated.result).toBe(program.variable.value);
+				// As the adapter words it: Java's evaluator boxes an int (`Integer@80 "42"`)
+				expect(evaluated.result).toContain(program.variable.value);
 			}));
 
 		test("steps go both ways", () =>
