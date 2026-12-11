@@ -12,6 +12,7 @@ import type { RemoteObject } from "../formatter/values.ts";
 import { formatValue } from "../formatter/values.ts";
 import { createLogger, type Logger } from "../logger/index.ts";
 import type { Owned, RefTable } from "../refs/ref-table.ts";
+import { pidOf } from "../session/attach-target.ts";
 import { BaseSession, type WaitForStopOptions } from "../session/base-session.ts";
 import type {
 	BreakpointListItem,
@@ -303,13 +304,16 @@ export class CdpSession extends BaseSession {
 		if (target.startsWith("ws://") || target.startsWith("wss://")) {
 			wsUrl = target;
 		} else {
-			if (!/^\d+$/.test(target)) {
+			const pid = pidOf(target);
+			if (pid === null && !/^\d+$/.test(target)) {
 				throw new UserError(
 					`Invalid attach target: "${target}"`,
-					"dbg attach <port>, <pid> or <ws:// URL>",
+					"dbg attach <port>, pid:<pid> or <ws:// URL>",
 				);
 			}
-			wsUrl = await this.discoverWsUrl(await this.inspectorPort(Number(target)));
+			// A process started without --inspect opens its inspector when asked
+			const port = pid === null ? Number(target) : await inspectorPortOf(pid);
+			wsUrl = await this.discoverWsUrl(port);
 		}
 
 		this.wsUrl = wsUrl;
@@ -1195,23 +1199,6 @@ export class CdpSession extends BaseSession {
 	}
 
 	/** Inspectors bound to "localhost" may listen on one loopback only: Bun picks ::1, Node 127.0.0.1. */
-	/**
-	 * A number names an inspector port, or the pid of a Node.js process to
-	 * open the inspector of. A port that answers is taken as one; else a
-	 * process of that pid is.
-	 */
-	private async inspectorPort(number: number): Promise<number> {
-		if (number > 0 && number <= MAX_PORT) {
-			try {
-				await this.discoverWsUrl(number);
-				return number;
-			} catch (err) {
-				if (!isRunning(number)) throw err;
-			}
-		}
-		return inspectorPortOf(number);
-	}
-
 	private async discoverWsUrl(port: number): Promise<string> {
 		let response: Response | undefined;
 		let lastError: unknown;
@@ -1280,14 +1267,3 @@ function isTargetIdentity(value: unknown): value is TargetIdentity {
 const IDENTIFY_TARGET = `typeof process === "object" && process !== null
 	? { pid: process.pid, command: [process.execPath, ...process.argv.slice(1)].join(" ") }
 	: null`;
-
-const MAX_PORT = 65535;
-
-function isRunning(pid: number): boolean {
-	try {
-		process.kill(pid, 0);
-		return true;
-	} catch {
-		return false;
-	}
-}

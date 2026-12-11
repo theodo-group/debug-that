@@ -7,6 +7,7 @@ import {
 	type ErrorResponse,
 	isError,
 } from "../protocol/messages.ts";
+import { resolveAttach } from "../session/attach-target.ts";
 import { createSession } from "../session/factory.ts";
 import type { PendingConfig, Session } from "../session/session.ts";
 import type { StateSnapshot } from "../session/types.ts";
@@ -72,8 +73,9 @@ const bridge = new DapBridge(
 			}),
 		attach: (target, { runtime }) =>
 			oneStartAtATime(async () => {
-				const fresh = await freshSession(runtime, IDE_BUSY);
-				await fresh.attach(target);
+				const what = await resolveAttach(target, runtime);
+				const fresh = await freshSession(what.runtime, IDE_BUSY);
+				await fresh.attach(what.target);
 				return fresh;
 			}),
 		stop: async () => {
@@ -171,8 +173,9 @@ server.onRequest(async (req: DaemonRequest): Promise<DaemonResponse> => {
 		case "attach": {
 			const { target, runtime } = req.args;
 			const result = await oneStartAtATime(async () => {
-				const fresh = await freshSession(runtime, "dbg stop, then attach again");
-				return fresh.attach(target);
+				const what = await resolveAttach(target, runtime);
+				const fresh = await freshSession(what.runtime, "dbg stop, then attach again");
+				return fresh.attach(what.target);
 			});
 			return { ok: true, data: result };
 		}

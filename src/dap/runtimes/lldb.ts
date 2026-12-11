@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, realpathSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
+import { pidOf } from "../../session/attach-target.ts";
 import { getManagedAdaptersDir } from "../adapters-dir.ts";
 import { SpawnAdapterConnector } from "../connector.ts";
 import type { DapConnectPlan, DapRuntimeConfig, UserLaunchInput } from "./types.ts";
@@ -85,9 +86,11 @@ export const lldbConfig: DapRuntimeConfig = {
 	 * a running node, an addon, the interpreter under a Python program.
 	 */
 	attach(target: string): DapConnectPlan {
+		// A native debugger knows no ports: a number is a pid here
+		const pid = pidOf(target) ?? (/^\d+$/.test(target) ? Number(target) : null);
 		return {
 			connector: new SpawnAdapterConnector([findLldbDap()]),
-			requestArgs: /^\d+$/.test(target) ? { pid: Number(target) } : { program: target },
+			requestArgs: pid === null ? { program: target } : { pid },
 		};
 	},
 };

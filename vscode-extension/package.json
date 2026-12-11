@@ -119,7 +119,7 @@
               },
               "target": {
                 "type": "string",
-                "description": "Attach the session to a program yourself: an inspector port or ws:// URL (Node.js, Bun), or a debug adapter address."
+                "description": "Attach the session to a program yourself: a running process (pid:<n>), a listening debug server (port, host:port), or an inspector's ws:// URL."
               },
               "runtime": {
                 "type": "string",

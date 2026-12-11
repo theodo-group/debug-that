@@ -37,6 +37,10 @@ export interface DapConnectPlan {
 	 * Must include adapter-specific keys (`program` for LLDB, `mainClass` for Java, etc.).
 	 */
 	requestArgs: Record<string, unknown>;
+	/** How long the adapter may take to say it is ready, when the default is too short for what it does first */
+	readyWithinMs?: number;
+	/** What to say when it is not ready by then, when the plan knows better than "timed out" */
+	ifNotReady?: Error;
 	/**
 	 * Source directories used to resolve short filenames to full paths for
 	 * breakpoints. Only meaningful for `launch`. Forwarded to the adapter when

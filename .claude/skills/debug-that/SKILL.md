@@ -43,6 +43,11 @@ dbg launch --brk node app.js
 # Or attach to a running process with the --inspect flag
 dbg attach 9229
 
+# Or to any running process by its pid, no flag needed: debugged as what it runs
+# (Node.js, Python, or native through LLDB). `dbg status` lists a program's children.
+dbg attach <pid>
+dbg attach <pid> --runtime lldb    # the native side (C++) of any process
+
 # 2. Set breakpoints at suspicious locations
 dbg break src/handler.ts:42
 dbg break src/utils.ts:15 --condition "count > 10"

@@ -66,7 +66,7 @@ Start the program yourself and let the agent join with `dbg --session <name>`:
 | `runtime` | both | The debug-that runtime when the command does not tell: `node`, `bun`, `python`, `lldb`, `java`. |
 | `stopOnEntry` | launch | Pause on the first line (default `true`). |
 | `waitForSession` | attach | Wait for the agent to start a program when none runs (default `true`). |
-| `target` | attach | Attach the session to a program yourself: an inspector port or `ws://` URL. |
+| `target` | attach | Attach the session to a program yourself: a running process (`pid:<n>`), a listening debug server (port, `host:port`), or an inspector's `ws://` URL. |
 
 ## Who owns what
 

@@ -43,7 +43,7 @@ export function childProcessScenarios(runtime: "node" | "bun"): void {
 					const launched = await parent.launch([runtime, PARENT], { brk: false, children: true });
 					const pid = await firstChild(launched.pid);
 
-					await child.attach(String(pid));
+					await child.attach(`pid:${pid}`);
 					await child.waitForState("paused");
 					expect(child.getStack()[0]?.file).toContain("fork-child.js");
 

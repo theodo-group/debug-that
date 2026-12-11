@@ -1,5 +1,6 @@
 import { basename } from "node:path";
 import { INSPECTOR_TIMEOUT_MS, SPAWN_POLL_INTERVAL_MS } from "../constants.ts";
+import { commandOf } from "../session/attach-target.ts";
 import { UserError } from "../util/user-error.ts";
 
 /**
@@ -22,7 +23,7 @@ export async function inspectorPortOf(pid: number): Promise<number> {
 	if (!/^node(js)?(\.exe)?$/.test(basename(command))) {
 		throw new UserError(
 			`Process ${pid} (${basename(command)}) has no inspector open, and only Node.js opens one when asked`,
-			`dbg attach --runtime lldb ${pid} for its native side, or start it with --inspect`,
+			`dbg attach pid:${pid} --runtime lldb for its native side, or start it with --inspect`,
 		);
 	}
 	process.kill(pid, "SIGUSR1");
@@ -44,13 +45,6 @@ export async function inspectorPortOf(pid: number): Promise<number> {
 }
 
 const DEFAULT_INSPECTOR_PORT = 9229;
-
-/** The executable a process runs; null when there is no such process */
-function commandOf(pid: number): string | null {
-	const result = Bun.spawnSync(["ps", "-o", "comm=", "-p", String(pid)], { stderr: "ignore" });
-	const command = result.stdout.toString().trim();
-	return result.exitCode === 0 && command ? command : null;
-}
 
 /** The TCP ports a process listens on; null when that cannot be told here (no lsof) */
 function listeningPorts(pid: number): number[] | null {

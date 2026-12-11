@@ -9,7 +9,7 @@ describe("attach by pid", () => {
 		);
 		const session = new CdpSession("test-attach-pid");
 		try {
-			const attached = await session.attach(String(node.pid));
+			const attached = await session.attach(`pid:${node.pid}`);
 			expect(attached.target?.pid).toBe(node.pid);
 			expect(session.getStatus().state).toBe("running");
 			const result = await session.eval("typeof ticks");
@@ -26,8 +26,8 @@ describe("attach by pid", () => {
 		const sleeper = Bun.spawn(["sleep", "30"]);
 		const session = new CdpSession("test-attach-pid-other");
 		try {
-			await expect(session.attach(String(sleeper.pid))).rejects.toMatchObject({
-				next: `dbg attach --runtime lldb ${sleeper.pid} for its native side, or start it with --inspect`,
+			await expect(session.attach(`pid:${sleeper.pid}`)).rejects.toMatchObject({
+				next: `dbg attach pid:${sleeper.pid} --runtime lldb for its native side, or start it with --inspect`,
 			});
 			// The signal that opens Node's inspector would have ended it
 			expect(sleeper.exitCode).toBeNull();
@@ -39,7 +39,7 @@ describe("attach by pid", () => {
 
 	test("no such process says so", async () => {
 		const session = new CdpSession("test-attach-pid-none");
-		await expect(session.attach("99999999")).rejects.toThrow("No process 99999999 runs");
+		await expect(session.attach("pid:99999999")).rejects.toThrow("No process 99999999 runs");
 		await session.stop();
 	});
 });

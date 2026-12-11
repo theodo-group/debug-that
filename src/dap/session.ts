@@ -8,6 +8,7 @@ import {
 import { ensureSocketDir, getLogPath } from "../daemon/paths.ts";
 import { createLogger, type Logger } from "../logger/index.ts";
 import type { Owned, RefTable } from "../refs/ref-table.ts";
+import { pidOf } from "../session/attach-target.ts";
 import { BaseSession, type WaitForStopOptions } from "../session/base-session.ts";
 import type {
 	BreakpointListItem,
@@ -221,9 +222,15 @@ export class DapSession extends BaseSession {
 		}
 		this._isAttached = true;
 
-		if (/^\d+$/.test(target)) this.programPid = Number(target);
+		this.programPid = pidOf(target) ?? undefined;
 		const plan = this._runtimeConfig.attach(target);
-		await this.runHandshake(plan, "attach", plan.requestArgs);
+		try {
+			await this.runHandshake(plan, "attach", plan.requestArgs);
+		} catch (err) {
+			// Nothing was attached to. An adapter that never got ready answers no goodbye either
+			this.forgetAdapter();
+			throw plan.ifNotReady && /timed out/i.test(String(err)) ? plan.ifNotReady : err;
+		}
 
 		// Wait briefly for initial stop
 		await this.waitUntilStopped({ timeoutMs: WAIT_MAYBE_PAUSE_TIMEOUT_MS, throwOnTimeout: false });
@@ -258,7 +265,10 @@ export class DapSession extends BaseSession {
 
 		// Arm the "initialized" waiter BEFORE sending "initialize": debugpy (and
 		// some other adapters) emit the event during the initialize round-trip.
-		const initialized = this.dap.waitForEvent("initialized", INITIALIZED_TIMEOUT_MS);
+		const initialized = this.dap.waitForEvent(
+			"initialized",
+			plan.readyWithinMs ?? INITIALIZED_TIMEOUT_MS,
+		);
 
 		const capabilities = await this.dap.send("initialize", {
 			adapterID: this._runtime,
@@ -318,9 +328,14 @@ export class DapSession extends BaseSession {
 			} catch {
 				// Adapter may already be dead
 			}
-			this.dap.disconnect();
-			this.dap = null;
 		}
+		this.forgetAdapter();
+	}
+
+	/** Lets go of the adapter without a word to it, and of all that was known through it */
+	private forgetAdapter(): void {
+		this.dap?.disconnect();
+		this.dap = null;
 		this._transportDescription = null;
 
 		this.resetState();
