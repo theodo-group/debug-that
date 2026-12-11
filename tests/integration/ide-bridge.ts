@@ -13,6 +13,9 @@ import {
 	withCoDebugging,
 } from "../ide-harness.ts";
 
+/** For a scenario of a dozen CLI commands, each a process to start: slow on a shared CI machine */
+const MANY_COMMANDS_TEST_MS = 20_000;
+
 const FIXTURE = "tests/fixtures/js/co-debug.js";
 const FILE = resolve(FIXTURE);
 const EXTENSION = { __debugThatExtension: 1 };
@@ -258,32 +261,36 @@ export function describeIdeBridge(runtime: "node" | "bun"): void {
 				expect((await removed).breakpoint.id).toBe(breakpoint.id);
 			}));
 
-		test("the extension's lists only add; what its user removes or disables is said, the agent's too", () =>
-			coDebug("ide-drops", async (agent, ide) => {
-				await ide.start("attach", EXTENSION, { [FILE]: [{ line: 11 }] });
-				const added = ide.next<AgentBreakpointBody>(AGENT_EVENT);
-				const agents = await agent.json<{ ref: string }>("break", `${FIXTURE}:13`);
-				await added;
-				const lines = async () =>
-					(await agent.json<BreakLsItem[]>("break-ls")).map((bp) => bp.line).sort();
-				// Sent before the IDE heard of line 13: a list takes nothing away
-				await ide.send("setBreakpoints", { source: { path: FILE }, breakpoints: [] });
-				expect(await lines()).toEqual([11, 13]);
+		test(
+			"the extension's lists only add; what its user removes or disables is said, the agent's too",
+			() =>
+				coDebug("ide-drops", async (agent, ide) => {
+					await ide.start("attach", EXTENSION, { [FILE]: [{ line: 11 }] });
+					const added = ide.next<AgentBreakpointBody>(AGENT_EVENT);
+					const agents = await agent.json<{ ref: string }>("break", `${FIXTURE}:13`);
+					await added;
+					const lines = async () =>
+						(await agent.json<BreakLsItem[]>("break-ls")).map((bp) => bp.line).sort();
+					// Sent before the IDE heard of line 13: a list takes nothing away
+					await ide.send("setBreakpoints", { source: { path: FILE }, breakpoints: [] });
+					expect(await lines()).toEqual([11, 13]);
 
-				// The human switches the agent's breakpoint off in the gutter, then on again
-				await ide.send(EDITOR_REQUEST, { change: "disabled", path: FILE, line: 13 });
-				const off = (await agent.json<BreakLsItem[]>("break-ls")).find((bp) => bp.line === 13);
-				expect(off).toMatchObject({ ref: agents.ref, disabled: true });
-				await ide.send(EDITOR_REQUEST, { change: "enabled", path: FILE, line: 13 });
-				const on = (await agent.json<BreakLsItem[]>("break-ls")).find((bp) => bp.line === 13);
-				expect(on?.disabled).toBeUndefined();
+					// The human switches the agent's breakpoint off in the gutter, then on again
+					await ide.send(EDITOR_REQUEST, { change: "disabled", path: FILE, line: 13 });
+					const off = (await agent.json<BreakLsItem[]>("break-ls")).find((bp) => bp.line === 13);
+					expect(off).toMatchObject({ ref: agents.ref, disabled: true });
+					await ide.send(EDITOR_REQUEST, { change: "enabled", path: FILE, line: 13 });
+					const on = (await agent.json<BreakLsItem[]>("break-ls")).find((bp) => bp.line === 13);
+					expect(on?.disabled).toBeUndefined();
 
-				// And removes it, and their own
-				await ide.send(EDITOR_REQUEST, { change: "removed", path: FILE, line: 13 });
-				expect(await lines()).toEqual([11]);
-				await ide.send(EDITOR_REQUEST, { change: "removed", path: FILE, line: 11 });
-				expect(await lines()).toEqual([]);
-			}));
+					// And removes it, and their own
+					await ide.send(EDITOR_REQUEST, { change: "removed", path: FILE, line: 13 });
+					expect(await lines()).toEqual([11]);
+					await ide.send(EDITOR_REQUEST, { change: "removed", path: FILE, line: 11 });
+					expect(await lines()).toEqual([]);
+				}),
+			MANY_COMMANDS_TEST_MS,
+		);
 
 		test("conditions, hit counts and log messages from the IDE behave as the IDE means", () =>
 			coDebug("ide-behaviors", async (agent, ide) => {
