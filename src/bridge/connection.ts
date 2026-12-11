@@ -5,7 +5,11 @@ import type { PauseInfo } from "../session/types.ts";
 import { UserError } from "../util/user-error.ts";
 import { BreakpointSync } from "./breakpoints.ts";
 import { PauseView } from "./inspection.ts";
-import { EXTENSION_ARGUMENT } from "./protocol.ts";
+import {
+	EDITOR_BREAKPOINT_REQUEST,
+	type EditorBreakpointArguments,
+	EXTENSION_ARGUMENT,
+} from "./protocol.ts";
 import { describePause, stopReason } from "./translate.ts";
 import type { DapWire } from "./wire.ts";
 
@@ -160,6 +164,8 @@ export class IdeConnection {
 						args as DebugProtocol.SetFunctionBreakpointsArguments,
 					),
 				};
+			case EDITOR_BREAKPOINT_REQUEST:
+				return this.breakpoints.editorChanged(args as EditorBreakpointArguments);
 			case "setExceptionBreakpoints":
 				return this.setExceptionBreakpoints(args as DebugProtocol.SetExceptionBreakpointsArguments);
 			case "threads":

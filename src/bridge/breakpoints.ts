@@ -6,6 +6,7 @@ import type { BreakpointListItem, Session } from "../session/session.ts";
 import {
 	AGENT_BREAKPOINT_EVENT,
 	type AgentBreakpointEventBody,
+	type EditorBreakpointArguments,
 	type ShownBreakpoint,
 } from "./protocol.ts";
 import {
@@ -39,9 +40,12 @@ export interface BreakpointSyncOptions {
  * (`owner`); this only tracks what the IDE was told and what it holds. Every change goes through one queue, so a
  * request never sees half of another.
  *
- * A breakpoint the IDE leaves out of a request is removed only once the IDE
- * held it: one the agent set a moment ago may be missing from a request the
- * IDE sent before it heard of it.
+ * DAP sends a file's whole list, and what a list leaves out is to be removed.
+ * That is a guess: a list sent a moment before the agent set a breakpoint
+ * leaves it out without meaning to. The extension does not make the bridge
+ * guess: its lists only add, and it says what its user removed or switched
+ * off (editorChanged). A plain DAP client can only be guessed at, so what it
+ * leaves out is removed once it held it.
  */
 export class BreakpointSync {
 	private tracked = new Map<string, Tracked>();
@@ -63,6 +67,27 @@ export class BreakpointSync {
 		args: DebugProtocol.SetBreakpointsArguments,
 	): Promise<DebugProtocol.Breakpoint[]> {
 		return this.enqueue(() => this.applySource(args));
+	}
+
+	/** The extension's user removed, disabled or enabled a breakpoint in the editor, whoever had set it */
+	editorChanged(args: EditorBreakpointArguments): Promise<void> {
+		return this.enqueue(async () => {
+			const session = this.requireSession();
+			const item = this.findAt(session, args);
+			if (!item) return; // Gone already, or never the session's
+			if (args.change === "enabled") {
+				if (item.disabled) await session.toggleBreakpoint(item.ref);
+				return;
+			}
+			// A runtime that cannot switch a breakpoint off can only lose it
+			if (args.change === "disabled" && session.features.breakpointToggle) {
+				if (!item.disabled) await session.toggleBreakpoint(item.ref);
+				return;
+			}
+			await session.removeBreakpoint(item.ref);
+			this.tracked.delete(item.ref);
+			this.options.log.info("breakpoint.removed.by.ide", { ref: item.ref });
+		});
 	}
 
 	/** DAP setFunctionBreakpoints: the whole set of function breakpoints */
@@ -143,7 +168,10 @@ export class BreakpointSync {
 			if (match) used.add(match.ref);
 			return match;
 		});
-		await this.removeDropped(session, existing, used);
+		const changed = new Set(wanted.filter((_, i) => !matches[i]).map((want) => want.line));
+		await this.removeDropped(session, existing, used, (item) =>
+			[item.line, ...(this.tracked.get(item.ref)?.lines ?? [])].some((line) => changed.has(line)),
+		);
 		const results: DebugProtocol.Breakpoint[] = [];
 		for (const [i, want] of wanted.entries()) {
 			const match = matches[i];
@@ -172,7 +200,13 @@ export class BreakpointSync {
 			if (match) used.add(match.ref);
 			return match;
 		});
-		await this.removeDropped(session, existing, used);
+		const changed = new Set(wanted.filter((_, i) => !matches[i]).map((want) => want.name));
+		await this.removeDropped(
+			session,
+			existing,
+			used,
+			(item) => item.fn !== undefined && changed.has(item.fn),
+		);
 		const results: DebugProtocol.Breakpoint[] = [];
 		for (const [i, want] of wanted.entries()) {
 			const match = matches[i];
@@ -185,15 +219,24 @@ export class BreakpointSync {
 		return results;
 	}
 
-	/** Removes what the IDE held and no longer asks for; a disabled one it simply does not list */
+	/**
+	 * Removes what a request takes away. From the extension, only what an
+	 * entry of the request replaces: the same spot, behaving differently (a
+	 * condition edited, a breakpoint turned logpoint). From a plain client,
+	 * also what it held and no longer lists; a disabled one it simply does
+	 * not list.
+	 */
 	private async removeDropped(
 		session: Session,
 		existing: BreakpointListItem[],
 		used: Set<string>,
+		replaced: (item: BreakpointListItem) => boolean,
 	): Promise<void> {
 		for (const item of existing) {
-			const tracked = this.tracked.get(item.ref);
-			if (used.has(item.ref) || !tracked?.acknowledged || item.disabled) continue;
+			if (used.has(item.ref)) continue;
+			const leftOut =
+				!this.options.extension && this.tracked.get(item.ref)?.acknowledged && !item.disabled;
+			if (!replaced(item) && !leftOut) continue;
 			try {
 				await session.removeBreakpoint(item.ref);
 				this.tracked.delete(item.ref);
@@ -469,6 +512,26 @@ export class BreakpointSync {
 			if (path) known.add(path);
 		}
 		return pathBySuffix(url, known);
+	}
+
+	/** The session breakpoint at a place in the editor */
+	private findAt(
+		session: Session,
+		where: EditorBreakpointArguments,
+	): BreakpointListItem | undefined {
+		const items = session.listBreakpoints();
+		if (where.functionName !== undefined) {
+			return items.find((item) => item.fn === where.functionName);
+		}
+		const { path, line } = where;
+		if (!path || line === undefined) return undefined;
+		const there = items.filter(
+			(item) =>
+				item.fn === undefined &&
+				(item.line === line || this.tracked.get(item.ref)?.lines.has(line)) &&
+				this.samePath(item.url, path, session),
+		);
+		return there.find((item) => item.column === where.column) ?? there[0];
 	}
 
 	private samePath(url: string, path: string, session: Session): boolean {

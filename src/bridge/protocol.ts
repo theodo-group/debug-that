@@ -25,6 +25,25 @@ export interface AgentBreakpointEventBody {
 	breakpoint: ShownBreakpoint;
 }
 
+/**
+ * The request by which the extension says what its user did to a breakpoint
+ * in the editor: removed it, disabled it, enabled it. DAP has no words for
+ * these: it sends a file's whole list, without identities, from which a
+ * removal can only be guessed, and a list sent a moment before the agent set
+ * a breakpoint would guess it away. So from the extension a list only ever
+ * adds, and what goes or is switched off is said here, by where it is.
+ */
+export const EDITOR_BREAKPOINT_REQUEST = "debugThat/editorBreakpoint";
+
+export interface EditorBreakpointArguments {
+	change: "removed" | "disabled" | "enabled";
+	/** A source breakpoint's file and line, counted from 1; a function breakpoint has a name instead */
+	path?: string;
+	line?: number;
+	column?: number;
+	functionName?: string;
+}
+
 /** A breakpoint as an editor shows it */
 export interface ShownBreakpoint {
 	id: number;

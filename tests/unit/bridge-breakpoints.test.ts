@@ -17,7 +17,7 @@ const OTHER = resolve("tests/fixtures/js/step-app.js");
 class FakeSession {
 	items: BreakpointListItem[] = [];
 	next = 1;
-	features = { functionBreakpoints: true };
+	features = { functionBreakpoints: true, breakpointToggle: true };
 
 	listBreakpoints(): BreakpointListItem[] {
 		return this.items.map((item) => ({ ...item }));
@@ -172,7 +172,7 @@ describe("BreakpointSync: the IDE's requests", () => {
 	});
 
 	test("one file's request leaves the other files alone", async () => {
-		const { bridge, session } = setup(true);
+		const { bridge, session } = setup(false);
 		await bridge.setSourceBreakpoints(request(FILE, [{ line: 5 }]));
 		await bridge.setSourceBreakpoints(request(OTHER, [{ line: 3 }]));
 		await bridge.setSourceBreakpoints(request(OTHER, []));
@@ -258,7 +258,7 @@ describe("BreakpointSync: the agent's breakpoints", () => {
 		]);
 	});
 
-	test("one the extension has not taken yet stays when a request leaves it out", async () => {
+	test("from the extension a list only adds: what it leaves out stays, whoever set it", async () => {
 		const { bridge, session, settle } = setup(true);
 		await bridge.goLive();
 		await bridge.setSourceBreakpoints(request(FILE, [{ line: 11 }]));
@@ -266,11 +266,68 @@ describe("BreakpointSync: the agent's breakpoints", () => {
 		await settle();
 		// Sent before the IDE heard of line 13
 		await bridge.setSourceBreakpoints(request(FILE, []));
-		expect(session.items.map((i) => i.line)).toEqual([13]);
-		// Taken, then dropped: the human removed it
-		await bridge.setSourceBreakpoints(request(FILE, [{ line: 13 }]));
+		expect(session.items.map((i) => i.line)).toEqual([11, 13]);
+		// Nor after it took it: a list is not how the extension removes
+		await bridge.setSourceBreakpoints(request(FILE, [{ line: 11 }, { line: 13 }]));
 		await bridge.setSourceBreakpoints(request(FILE, []));
+		expect(session.items.map((i) => i.line)).toEqual([11, 13]);
+	});
+
+	test("the extension says what its user removed: the agent's as well as their own", async () => {
+		const { bridge, session, agentEvents, settle } = setup(true);
+		await bridge.goLive();
+		await bridge.setSourceBreakpoints(request(FILE, [{ line: 11 }]));
+		session.agentBreak(FILE, 13);
+		await settle();
+		const told = agentEvents().length;
+
+		await bridge.editorChanged({ change: "removed", path: FILE, line: 13 });
+		expect(session.items.map((i) => i.line)).toEqual([11]);
+		await bridge.editorChanged({ change: "removed", path: FILE, line: 11 });
 		expect(session.items).toEqual([]);
+		// Gone already: nothing to do, and nothing to tell the editor that removed them
+		await bridge.editorChanged({ change: "removed", path: FILE, line: 11 });
+		await settle();
+		expect(agentEvents().length).toBe(told);
+	});
+
+	test("removed where the editor shows it, when it bound on another line than asked", async () => {
+		const { bridge, session } = setup(true);
+		await bridge.setSourceBreakpoints(request(FILE, [{ line: 9 }]));
+		// The engine moved it to the next line with code
+		const [item] = session.items;
+		if (item) item.line = 10;
+		await bridge.editorChanged({ change: "removed", path: FILE, line: 9 });
+		expect(session.items).toEqual([]);
+	});
+
+	test("disabled and enabled in the editor is disabled and enabled in the session", async () => {
+		const { bridge, session, settle } = setup(true);
+		await bridge.goLive();
+		const ref = session.agentBreak(FILE, 13);
+		await settle();
+
+		await bridge.editorChanged({ change: "disabled", path: FILE, line: 13 });
+		expect(session.items).toMatchObject([{ ref, disabled: true }]);
+		// Said twice, or with the list VS Code sends alongside: the same
+		await bridge.editorChanged({ change: "disabled", path: FILE, line: 13 });
+		await bridge.setSourceBreakpoints(request(FILE, []));
+		expect(session.items).toMatchObject([{ ref, disabled: true }]);
+
+		await bridge.editorChanged({ change: "enabled", path: FILE, line: 13 });
+		expect(session.items[0]?.disabled).toBeUndefined();
+		await bridge.setSourceBreakpoints(request(FILE, [{ line: 13 }]));
+		expect(session.items.map((i) => [i.ref, i.disabled])).toEqual([[ref, undefined]]);
+	});
+
+	test("a runtime that cannot switch a breakpoint off loses it, and gets it back enabled", async () => {
+		const { bridge, session } = setup(true);
+		session.features.breakpointToggle = false;
+		await bridge.setSourceBreakpoints(request(FILE, [{ line: 13 }]));
+		await bridge.editorChanged({ change: "disabled", path: FILE, line: 13 });
+		expect(session.items).toEqual([]);
+		await bridge.setSourceBreakpoints(request(FILE, [{ line: 13 }]));
+		expect(session.items.map((i) => i.line)).toEqual([13]);
 	});
 
 	test("a plain client is not told of the agent's function breakpoints, so cannot drop them", async () => {
@@ -392,6 +449,7 @@ describe("BreakpointSync: the session's life", () => {
 			breakpoints: [{ name: "total" }, { name: "render" }],
 		});
 		expect(again[0]?.id).toBe(first[0]?.id);
+		await bridge.editorChanged({ change: "removed", functionName: "total" });
 		await bridge.setFunctionBreakpoints({ breakpoints: [{ name: "render" }] });
 		expect(session.items.map((i) => i.fn)).toEqual(["render"]);
 	});

@@ -68,7 +68,8 @@ Start the program yourself and let the agent join with `dbg --session <name>`:
 
 ## Who owns what
 
-- **Breakpoints** are one set, and the session records who set each: yours show
+- **Breakpoints** are one set: you can remove, disable or edit the agent's from
+  the gutter as you would your own. The session records who set each: yours show
   to the agent as `(set in the IDE)` in `dbg break-ls`. Yours apply while VS Code
   is attached and leave the session when you detach; the agent's stay in its
   session, and leave your editor when you detach.
@@ -106,9 +107,9 @@ breakpoints.
 
 - One editor per session at a time: a new one takes over from the last.
 - One thread: multi-threaded programs (Java, native) show the thread the session stopped on.
-- Disabling a breakpoint in VS Code removes it from the session (DAP does not
-  tell disabling from removing); the agent disabling one (`dbg break-toggle`)
-  shows it disabled.
+- Disabling a breakpoint in VS Code disables it in the session on Node.js and
+  Bun; the other runtimes cannot switch a breakpoint off, so there it is
+  removed, and set again when you enable it.
 - Hovers evaluate names and members only (`order.items[0]`): not every engine
   can refuse side effects, and a hover must not change the program.
 - `dbg catch` does not change VS Code's exception checkboxes.

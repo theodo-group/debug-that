@@ -124,7 +124,7 @@ async function stopDebugging(session: vscode.DebugSession): Promise<void> {
 // ── Scenarios ───────────────────────────────────────────────────────
 
 type State = { status: string; location?: { url: string; line: number } };
-type Bp = { ref: string; line: number; condition?: string };
+type Bp = { ref: string; line: number; condition?: string; disabled?: boolean };
 
 const scenarios: Array<[string, () => Promise<void>]> = [
 	[
@@ -198,6 +198,50 @@ const scenarios: Array<[string, () => Promise<void>]> = [
 			await step("Agent: dbg break co-debug.js:7");
 			await dbg(agent, "break", `${fixture}:7`);
 			await until("the agent's second breakpoint", () => sourceBreakpointsAt(7).length === 1);
+
+			// The human removes one of the agent's in the gutter: it leaves the session
+			await step("Agent: dbg break co-debug.js:11 — Human: removes it in the gutter");
+			await dbg(agent, "break", `${fixture}:11`);
+			await until("the agent's third breakpoint", () => sourceBreakpointsAt(11).length === 1);
+			vscode.debug.removeBreakpoints(sourceBreakpointsAt(11));
+			await until("the removed breakpoint to leave the session", async () => {
+				const lines = (await dbgJson<Bp[]>(agent, "break-ls")).map((b) => b.line).sort();
+				return lines.join() === "13,7";
+			});
+
+			// Disabled in the editor is disabled for the agent, not removed
+			await step("Human: disable all breakpoints, then enable them again");
+			await vscode.commands.executeCommand("workbench.debug.viewlet.action.disableAllBreakpoints");
+			await until("both breakpoints disabled in break-ls", async () => {
+				const list = await dbgJson<Bp[]>(agent, "break-ls");
+				return list.length === 2 && list.every((b) => b.disabled);
+			});
+			await vscode.commands.executeCommand("workbench.debug.viewlet.action.enableAllBreakpoints");
+			await until("both breakpoints enabled in break-ls", async () => {
+				const list = await dbgJson<Bp[]>(agent, "break-ls");
+				return list.length === 2 && list.every((b) => !b.disabled);
+			});
+
+			// The agent switching one off shows in the editor, and stays in the session
+			await step("Agent: dbg break-toggle — shown disabled in the gutter");
+			const [seven] = (await dbgJson<Bp[]>(agent, "break-ls")).filter((b) => b.line === 7);
+			await dbg(agent, "break-toggle", seven?.ref ?? "");
+			await until(
+				"the agent's breakpoint shown disabled",
+				() => sourceBreakpointsAt(7).length === 1 && sourceBreakpointsAt(7)[0]?.enabled === false,
+			);
+			assert.deepEqual(
+				(await dbgJson<Bp[]>(agent, "break-ls")).map((b) => [b.line, b.disabled ?? false]).sort(),
+				[
+					[13, false],
+					[7, true],
+				],
+			);
+			await dbg(agent, "break-toggle", seven?.ref ?? "");
+			await until(
+				"the agent's breakpoint shown enabled",
+				() => sourceBreakpointsAt(7)[0]?.enabled === true,
+			);
 			await step(
 				"Human: disconnect — the agent's program stays paused, its breakpoints leave the editor",
 			);
