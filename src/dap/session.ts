@@ -87,6 +87,8 @@ export class DapSession extends BaseSession {
 	private _runtime: CanonicalRuntime;
 	private _runtimeConfig: DapRuntimeConfig;
 	private _isAttached = false; // true if session was created via attach (not launch)
+	/** The debugged program's own pid, as the adapter reports it or as it was attached by */
+	private programPid: number | undefined;
 	private _threadId = 1; // Most adapters use thread 1; updated on "stopped" event
 	private _stackFrames: DapStackFrame[] = [];
 	/**
@@ -193,7 +195,7 @@ export class DapSession extends BaseSession {
 		}
 
 		const result: LaunchResult = {
-			pid: this.client.pid ?? 0,
+			pid: this.pid ?? 0,
 			wsUrl: this.buildWsUrl(),
 			paused: this.isPaused(),
 		};
@@ -219,6 +221,7 @@ export class DapSession extends BaseSession {
 		}
 		this._isAttached = true;
 
+		if (/^\d+$/.test(target)) this.programPid = Number(target);
 		const plan = this._runtimeConfig.attach(target);
 		await this.runHandshake(plan, "attach", plan.requestArgs);
 
@@ -289,11 +292,16 @@ export class DapSession extends BaseSession {
 		return `${base}${suffix}${tail}`;
 	}
 
+	/** The program's pid; the adapter's own stands in while it has not said */
+	private get pid(): number | undefined {
+		return this.programPid ?? this.dap?.pid;
+	}
+
 	getStatus(): SessionStatus {
 		return {
 			session: this.session,
 			state: this.state,
-			pid: this.dap?.pid,
+			pid: this.dap ? this.pid : undefined,
 			wsUrl: this.dap ? this.buildWsUrl() : undefined,
 			pauseInfo: this.pauseInfo ?? undefined,
 			uptime: Math.floor((Date.now() - this.startTime) / 1000),
@@ -318,6 +326,7 @@ export class DapSession extends BaseSession {
 		this.resetState();
 		this._stackFrames = [];
 		this._isAttached = false;
+		this.programPid = undefined;
 		this.breakpoints = [];
 		this.notifyBreakpointsChanged();
 	}
@@ -1239,6 +1248,11 @@ export class DapSession extends BaseSession {
 				.then(() => {
 					if (stop === this.stopCount && this.pauseInfo) this.events.emit("paused", this.pauseInfo);
 				});
+		});
+
+		dap.on("process", (body: unknown) => {
+			const pid = (body as DebugProtocol.ProcessEvent["body"]).systemProcessId;
+			if (pid) this.programPid = pid;
 		});
 
 		dap.on("continued", (_body: unknown) => {

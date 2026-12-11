@@ -232,7 +232,15 @@ export interface Session {
 	refreshSourceMaps(): Promise<void>;
 
 	// ── Lifecycle ──────────────────────────────────────────────────
-	launch(command: string[], options?: { brk?: boolean; port?: number }): Promise<LaunchResult>;
+	/**
+	 * Starts the program held for the debugger. `children` holds the
+	 * processes it starts too, each at its first line until attached to
+	 * (JavaScript on Node.js); without it they run as if not debugged.
+	 */
+	launch(
+		command: string[],
+		options?: { brk?: boolean; port?: number; children?: boolean },
+	): Promise<LaunchResult>;
 	attach(target: string): Promise<AttachResult>;
 	applyPendingConfig(config: PendingConfig): void;
 	getStatus(): SessionStatus;

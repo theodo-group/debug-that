@@ -8,7 +8,7 @@ import { detectRuntime } from "../util/detect-runtime.ts";
 defineCommand({
 	name: "launch",
 	description: "Start + attach debugger",
-	usage: "launch [--brk] <command...>",
+	usage: "launch [--brk] [--children] <command...>",
 	category: "session",
 	positional: { kind: "variadic", name: "command", required: true, commandLine: true },
 	flags: z.object({
@@ -19,6 +19,10 @@ defineCommand({
 				"Seconds without a command before the daemon exits (0 = never; never while a target is live)",
 		}),
 		runtime: z.string().optional().meta({ description: "Runtime override" }),
+		children: z.boolean().optional().meta({
+			description:
+				"Hold the Node.js processes the program starts at their first line, to debug with dbg attach <pid>",
+		}),
 	}),
 	handler: async (ctx) => {
 		const session = ctx.global.session;
@@ -43,6 +47,7 @@ defineCommand({
 			brk: ctx.flags.brk || false,
 			port: ctx.flags.port,
 			runtime,
+			children: ctx.flags.children,
 		});
 
 		if (!response.ok) {

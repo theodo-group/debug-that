@@ -9,7 +9,14 @@ export type RuntimeName = "node" | "bun";
  * reach. A launched program is held until dbg connects (see startInspected), then
  * paused at entry or let run; an attached one may or may not be held.
  */
-export type ConnectIntent = { mode: "launch"; pauseAtEntry: boolean } | { mode: "attach" };
+export type ConnectIntent =
+	| {
+			mode: "launch";
+			pauseAtEntry: boolean;
+			/** Whether the processes the program starts are held for a debugger too */
+			holdChildren: boolean;
+	  }
+	| { mode: "attach" };
 
 /** The slice of session state a dialect may observe while reaching the initial state. */
 export interface ConnectTarget {

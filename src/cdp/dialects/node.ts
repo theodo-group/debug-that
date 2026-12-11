@@ -70,8 +70,10 @@ export class NodeDialect implements InspectorDialect {
 			// dbg launches with --inspect-brk, holding the program until it connects
 			await this.cdp.enableDomains();
 			await prepare();
-			if (intent.pauseAtEntry) await this.pauseAtEntry(target);
-			else await this.release(target);
+			// At the program's first stop: Node.js has set its flags up by then, and no code of the program ran
+			const atFirstStop = intent.holdChildren ? async () => {} : () => this.letChildrenRun();
+			if (intent.pauseAtEntry) await this.pauseAtEntry(target, atFirstStop);
+			else await this.release(target, atFirstStop);
 			return;
 		}
 		// An attached process says itself whether it is held
@@ -195,6 +197,20 @@ export class NodeDialect implements InspectorDialect {
 	}
 
 	/**
+	 * child_process.fork() starts its child with the parent's own node flags,
+	 * --inspect-brk among them: the child would wait for a debugger nobody
+	 * sends, and the program hang. Takes the flag out of what the program
+	 * hands on, before any of its code runs.
+	 */
+	private async letChildrenRun(): Promise<void> {
+		await this.cdp.send("Runtime.evaluate", {
+			expression:
+				"process.execArgv = process.execArgv.filter((flag) => !/^--inspect(-brk|-wait)?(=|$)/.test(flag))",
+			returnByValue: true,
+		});
+	}
+
+	/**
 	 * Whether the process is held until an inspector releases it (--inspect-brk,
 	 * --inspect-wait), which Node reports as NodeRuntime.waitingForDebugger once
 	 * NodeRuntime.enable arrives. Usually that comes before the reply, but not
@@ -225,7 +241,10 @@ export class NodeDialect implements InspectorDialect {
 	 * A held program pauses once released, however slow the machine, so the
 	 * wait has no bound: it ends with that pause, or with the process gone.
 	 */
-	private async pauseAtEntry(target: ConnectTarget): Promise<void> {
+	private async pauseAtEntry(
+		target: ConnectTarget,
+		atFirstStop: () => Promise<void> = async () => {},
+	): Promise<void> {
 		if (!target.isPaused()) {
 			const stopped = target.waitUntilStopped(HELD_PROGRAM_STOPS);
 			await this.cdp.send("Debugger.pause");
@@ -233,6 +252,7 @@ export class NodeDialect implements InspectorDialect {
 			await stopped;
 		}
 		await this.resumePastInternalScripts(target);
+		if (target.isPaused()) await atFirstStop();
 	}
 
 	/**
@@ -240,13 +260,14 @@ export class NodeDialect implements InspectorDialect {
 	 * older Node.js already on Debugger.enable: run on from that stop.
 	 * (--inspect-wait would not stop, but then ignores Debugger.pause too.)
 	 */
-	private async release(target: ConnectTarget): Promise<void> {
+	private async release(target: ConnectTarget, atFirstStop: () => Promise<void>): Promise<void> {
 		if (!target.isPaused()) {
 			const stopped = target.waitUntilStopped(HELD_PROGRAM_STOPS);
 			await this.cdp.send("Runtime.runIfWaitingForDebugger");
 			await stopped;
 		}
 		if (!target.isPaused()) return;
+		await atFirstStop();
 		const resumed = target.waitUntilResumed();
 		await this.cdp.send("Debugger.resume");
 		await resumed;
