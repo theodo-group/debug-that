@@ -1,6 +1,5 @@
-import { existsSync } from "node:fs";
 import * as vscode from "vscode";
-import { type Cli, findCli, getDapSocketPath, startDaemon, status } from "./daemon";
+import { bridgeOf, type Cli, findCli, getDapSocketPath, startDaemon, tooOld } from "./daemon";
 
 /**
  * Connects a debug session to the daemon's DAP socket, the bridge to the
@@ -15,8 +14,10 @@ export class AdapterFactory implements vscode.DebugAdapterDescriptorFactory {
 	): Promise<vscode.DebugAdapterDescriptor> {
 		const session = String(debugSession.configuration.session ?? "default");
 		const socket = getDapSocketPath(session);
-		// A socket left by a daemon that died answers nothing: start a new one over it
-		if (!existsSync(socket) || !(await status(session))) {
+		const bridge = await bridgeOf(session);
+		// The agent's own daemon: starting another would not make it shareable
+		if (bridge === "too-old") throw tooOld(session);
+		if (bridge === "none") {
 			const workspace = debugSession.workspaceFolder?.uri.fsPath;
 			const cli = findCli(configuredCli(workspace), workspace);
 			if (!cli) {

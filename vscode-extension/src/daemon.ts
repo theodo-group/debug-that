@@ -15,6 +15,7 @@ export { getDapSocketPath, getLogPath, getSocketDir };
 
 const STATUS_TIMEOUT_MS = 2_000;
 const START_TIMEOUT_MS = 10_000;
+const BRIDGE_GRACE_MS = 1_000;
 
 export interface DaemonStatus {
 	session: string;
@@ -37,24 +38,52 @@ export function runningSessions(): string[] {
 }
 
 /** What the daemon says of its session; null when it does not answer */
-export function status(session: string): Promise<DaemonStatus | null> {
+export async function status(session: string): Promise<DaemonStatus | null> {
+	return (await ask(session, "status")) as DaemonStatus | null;
+}
+
+/**
+ * Whether an editor can join the session: its daemon listens for one, none
+ * runs, or one runs that never opens the DAP socket, so predates the bridge.
+ * A socket left by a daemon that died answers nothing: that is none.
+ */
+export async function bridgeOf(session: string): Promise<"listening" | "none" | "too-old"> {
+	if (!(await status(session))) return "none";
+	// A daemon answers the CLI a moment before it listens for an editor
+	const deadline = Date.now() + BRIDGE_GRACE_MS;
+	while (!existsSync(getDapSocketPath(session))) {
+		if (Date.now() > deadline) return "too-old";
+		await new Promise((r) => setTimeout(r, 50));
+	}
+	return "listening";
+}
+
+/** What to tell the user of a debug-that that cannot share its session */
+export function tooOld(session: string): Error {
+	return new Error(
+		`The debug-that that runs session "${session}" is too old to share it with VS Code. Update it (npm i -g debug-that@latest) and start the session again.`,
+	);
+}
+
+/** One command to the session's daemon; its data, or null when it fails or does not answer */
+function ask(session: string, cmd: string): Promise<unknown> {
 	return new Promise((resolve) => {
 		const socket = net.connect(getSocketPath(session));
 		let reply = "";
-		const done = (value: DaemonStatus | null) => {
+		const done = (value: unknown) => {
 			socket.destroy();
 			resolve(value);
 		};
 		socket.setTimeout(STATUS_TIMEOUT_MS, () => done(null));
 		socket.on("error", () => done(null));
-		socket.on("connect", () => socket.write(`${JSON.stringify({ cmd: "status", args: {} })}\n`));
+		socket.on("connect", () => socket.write(`${JSON.stringify({ cmd, args: {} })}\n`));
 		socket.on("data", (chunk) => {
 			reply += chunk.toString("utf-8");
 			const end = reply.indexOf("\n");
 			if (end === -1) return;
 			try {
-				const response = JSON.parse(reply.slice(0, end)) as { ok: boolean; data?: DaemonStatus };
-				done(response.ok && response.data ? response.data : null);
+				const response = JSON.parse(reply.slice(0, end)) as { ok: boolean; data?: unknown };
+				done(response.ok ? (response.data ?? null) : null);
 			} catch {
 				done(null);
 			}
@@ -94,8 +123,8 @@ export function findCli(configured: Cli | null, workspace: string | undefined): 
 
 /**
  * Starts the session's daemon, as `dbg launch` would, and resolves once it
- * answers (its DAP socket listens by then). Its output goes to the session's
- * log. A socket left by a daemon that died is no sign of the new one.
+ * listens for an editor. Its output goes to the session's log. Fails, and
+ * stops the daemon, when the CLI predates the bridge.
  */
 export async function startDaemon(
 	cli: Cli,
@@ -114,7 +143,14 @@ export async function startDaemon(
 	child.unref();
 	const listening = (async () => {
 		const deadline = Date.now() + START_TIMEOUT_MS;
-		while (!(await status(session)) || !existsSync(getDapSocketPath(session))) {
+		for (;;) {
+			const bridge = await bridgeOf(session);
+			if (bridge === "listening") return;
+			if (bridge === "too-old") {
+				// Nothing can join it: do not leave the daemon this started behind
+				await ask(session, "stop");
+				throw tooOld(session);
+			}
 			if (Date.now() > deadline) {
 				throw new Error(`The debug-that daemon did not start; see ${getLogPath(session)}`);
 			}

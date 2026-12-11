@@ -21,6 +21,8 @@ source maps, Python (debugpy), C, C++, Rust and Swift (LLDB), and Java.
 ## Getting started
 
 1. Install the CLI: `npm install -g debug-that` (or `bun add -g debug-that`).
+   A CLI that predates this extension cannot share its session: VS Code says so,
+   and `npm install -g debug-that@latest` fixes it.
 2. Let your agent debug: `dbg launch --brk node src/app.js`.
 3. Join it: click **Agent: default** in the status bar, or run
    **debug-that: Debug with Agent…** from the Command Palette, or pick
@@ -133,3 +135,6 @@ bun run package      # debug-that.vsix
 ```
 
 Open `vscode-extension` in VS Code and press F5 to run the extension on this repository.
+
+A tag `vscode-v<version>` publishes the extension to the Visual Studio
+Marketplace and Open VSX (`.github/workflows/publish-extension.yml`).
