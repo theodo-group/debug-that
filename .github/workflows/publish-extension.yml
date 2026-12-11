@@ -9,10 +9,13 @@ name: Publish VS Code extension
 # The extension needs a debug-that CLI that has the bridge: release the CLI
 # to npm first.
 #
-# Secrets (Settings → Secrets and variables → Actions); a store whose secret
-# is missing is skipped:
-#   VSCE_PAT  token of the `theodo-group` publisher on the Marketplace
-#   OVSX_PAT  token of the `theodo-group` namespace on open-vsx.org
+# The Marketplace takes this workflow's own identity, no token: the publisher
+# named in package.json trusts this repository and this file's name (Manage
+# publishers → Trusted Publishing). Renaming the file breaks that.
+#
+# Open VSX takes a token, and is skipped without it:
+#   OVSX_PAT  secret (Settings → Secrets and variables → Actions) of the
+#             namespace named like the publisher, on open-vsx.org
 
 on:
   push:
@@ -22,6 +25,8 @@ on:
 
 permissions:
   contents: read
+  # To prove to the Marketplace which repository and workflow is publishing
+  id-token: write
 
 jobs:
   publish:
@@ -30,7 +35,6 @@ jobs:
       run:
         working-directory: vscode-extension
     env:
-      VSCE_PAT: ${{ secrets.VSCE_PAT }}
       OVSX_PAT: ${{ secrets.OVSX_PAT }}
     steps:
       - uses: actions/checkout@v4
@@ -57,8 +61,7 @@ jobs:
       - run: xvfb-run -a bun run test
 
       - name: Publish to the Visual Studio Marketplace
-        if: env.VSCE_PAT != ''
-        run: bunx vsce publish --packagePath debug-that.vsix
+        run: bunx vsce publish --oidc --packagePath debug-that.vsix
 
       - name: Publish to Open VSX
         if: env.OVSX_PAT != ''

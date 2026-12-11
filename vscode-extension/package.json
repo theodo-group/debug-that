@@ -3,7 +3,7 @@
   "displayName": "debug-that: Debug with Your Agent",
   "description": "Debug the same program as your AI agent: its breakpoints show in your editor, your steps show in its debugger.",
   "version": "0.1.0",
-  "publisher": "theodo-group",
+  "publisher": "thomas-walter-theodo",
   "license": "MIT",
   "author": "Theodo Group",
   "repository": {
@@ -46,13 +46,13 @@
     "commands": [
       {
         "command": "debug-that.attach",
-        "title": "Debug with Agent\u2026",
+        "title": "Debug with Agent…",
         "category": "debug-that",
         "icon": "$(debug-alt)"
       },
       {
         "command": "debug-that.openLog",
-        "title": "Open Session Log\u2026",
+        "title": "Open Session Log…",
         "category": "debug-that"
       }
     ],
@@ -243,7 +243,7 @@
     "@types/node": "^20.0.0",
     "@types/vscode": "~1.90.0",
     "@vscode/test-electron": "^3.1.0",
-    "@vscode/vsce": "^4.0.0",
+    "@vscode/vsce": "^4.1.1",
     "typescript": "^5.9.0"
   }
 }
