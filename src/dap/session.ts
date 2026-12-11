@@ -1087,6 +1087,9 @@ export class DapSession extends BaseSession {
 		this._symbolPaths.push(path);
 		if (this.canExecReplCommand()) {
 			const result = await this.execReplCommand(`add-dsym ${path}`);
+			// The frames of a pause that stands have files and lines now
+			if (this.isPaused()) await this.fetchStackTrace();
+			this.events.emit("sourcesChanged", undefined);
 			return result || "Symbols loaded (restart recommended for full effect)";
 		}
 		return `Stored symbol path "${path}" (will apply on next launch)`;

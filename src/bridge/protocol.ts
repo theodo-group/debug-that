@@ -13,6 +13,13 @@ export const EXTENSION_ARGUMENT = "__debugThatExtension";
 export const EXTENSION_PROTOCOL = 1;
 
 /**
+ * The launch or attach argument with the folders the editor has open, as it
+ * names them. A folder reached through a symlink is another name for files
+ * the program knows by their real path; the bridge answers in the editor's.
+ */
+export const WORKSPACE_FOLDERS_ARGUMENT = "__debugThatWorkspaceFolders";
+
+/**
  * The event that hands the extension a breakpoint someone else set, removed
  * or toggled in the session (the agent), in full: the extension adds it to
  * the editor with its condition and log message, which DAP's own

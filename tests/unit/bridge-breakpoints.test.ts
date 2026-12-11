@@ -1,4 +1,5 @@
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: logpoint templates are text here
+
 import { describe, expect, test } from "bun:test";
 import { resolve } from "node:path";
 import type { DebugProtocol } from "@vscode/debugprotocol";
@@ -7,6 +8,7 @@ import {
 	AGENT_BREAKPOINT_EVENT,
 	type AgentBreakpointEventBody,
 } from "../../src/bridge/protocol.ts";
+import { EditorPaths } from "../../src/bridge/translate.ts";
 import { nullLogger } from "../../src/logger/index.ts";
 import type { BreakpointListItem, Session } from "../../src/session/session.ts";
 
@@ -95,6 +97,7 @@ function setup(extension: boolean) {
 	let sent: Sent[] = [];
 	const bridge = new BreakpointSync(() => session as unknown as Session, {
 		extension,
+		paths: new EditorPaths(),
 		send: (event, body) => sent.push({ event, body }),
 		log: nullLogger().child("bridge"),
 	});

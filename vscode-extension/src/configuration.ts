@@ -1,6 +1,10 @@
 import * as path from "node:path";
-import type * as vscode from "vscode";
-import { EXTENSION_ARGUMENT, EXTENSION_PROTOCOL } from "../../src/bridge/protocol";
+import * as vscode from "vscode";
+import {
+	EXTENSION_ARGUMENT,
+	EXTENSION_PROTOCOL,
+	WORKSPACE_FOLDERS_ARGUMENT,
+} from "../../src/bridge/protocol";
 import { runningSessions } from "./daemon";
 
 export const DEBUG_TYPE = "debug-that";
@@ -25,6 +29,9 @@ export class ConfigurationProvider implements vscode.DebugConfigurationProvider 
 			session: config.session || "default",
 			// Tells the bridge it talks to this extension, which takes the agent's breakpoints in full
 			[EXTENSION_ARGUMENT]: EXTENSION_PROTOCOL,
+			[WORKSPACE_FOLDERS_ARGUMENT]: (vscode.workspace.workspaceFolders ?? []).map(
+				(f) => f.uri.fsPath,
+			),
 		};
 		const cwd = folder?.uri.fsPath;
 		if (resolved.request === "launch" && typeof resolved.program === "string" && cwd) {

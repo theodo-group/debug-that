@@ -6,9 +6,15 @@
 
 - **Debug with your agent in VS Code** — the daemon serves its session over the Debug Adapter Protocol on `<session>.dap.sock`, and the new extension in `vscode-extension/` connects VS Code's debugger to it. One session, one program, one set of breakpoints: `dbg break` shows in the editor's gutter with its condition, a breakpoint set in the editor shows in `dbg break-ls`, and a step or continue on either side moves the other. Removing or disabling a breakpoint in the gutter does so in the session, the agent's included. The agent's commands are echoed in the Debug Console. Works on every runtime dbg debugs: Node.js, Bun, Python, LLDB and Java. `dbg status` says when an IDE is connected, and `dbg break-ls` marks the breakpoints the human set `(set in the IDE)` (`owner` in `--json`).
 - **`dbg attach --runtime lldb <pid>`** attaches LLDB to a running process, to debug the native side of any program: `dbg break-fn uv__run_timers` stops a running `node` in its C++. `dbg stop` detaches and leaves it running. Code without debug info shows as its disassembly, in `dbg state` and in the editor.
+- **Child processes** — `dbg attach <pid>` opens the inspector of a running Node.js process and attaches to it: the child a dev server starts, a server already up. `dbg launch --children` holds every Node.js process the program starts at its first line, to debug it from there. `dbg status` lists the program's child processes.
 - **`dbg restart` keeps breakpoints** — breakpoints and logpoints stay under their refs, conditions and disabled state included, and bind as the new run loads their files. A function breakpoint whose function the new run has not defined yet stays, disabled, for `break-toggle`.
 
 ### Fixes
+
+- **A program that starts processes no longer breaks under dbg.** A child forked by a Node.js program inherited `--inspect-brk` and waited forever for a debugger; a Bun child inherited the inspector's socket and failed to start. Both now run as they do without a debugger.
+- **A workspace opened through a symlink** (VS Code): breakpoints set in the editor bind, the agent's show in the gutter of the file that is open, and a frame opens that file instead of a second tab on its real path.
+- **A source map paired or debug symbols loaded during a pause** refresh the editor's stack at once.
+- **`status` and `launch` show the program's pid** on LLDB and Python, not the debug adapter's.
 
 - **Node.js: stepping from a breakpoint on a module's first statement** — a breakpoint that waited for an ES module and sat on its first statement stopped the program in a pause V8 takes no step from: `step` timed out and `continue` stopped on the same line again. Same for a step that ended as such a module started.
 - **A breakpoint switched off and on again stops the program** on Bun and in source-mapped code: `break-toggle` re-bound it on the source's line instead of the running code's, where nothing was.
