@@ -1,4 +1,4 @@
-import { describe, expect, setDefaultTimeout, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import type { DebugProtocol } from "@vscode/debugprotocol";
@@ -12,12 +12,6 @@ import {
 	TestIde,
 	withCoDebugging,
 } from "../ide-harness.ts";
-
-/**
- * Each scenario runs several CLI commands, each a process to start: on a
- * shared CI machine that alone can take longer than a test is given.
- */
-setDefaultTimeout(20_000);
 
 const FIXTURE = "tests/fixtures/js/co-debug.js";
 const FILE = resolve(FIXTURE);
