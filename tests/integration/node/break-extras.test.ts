@@ -2,6 +2,19 @@ import { describe, expect, test } from "bun:test";
 import { CdpSession } from "../../../src/cdp/session.ts";
 import { withPausedSession, withSession } from "../../helpers.ts";
 
+describe("a second breakpoint on a spot", () => {
+	test("is refused with the ref that holds it, and whose it is", () =>
+		withPausedSession("test-break-occupied", "tests/fixtures/js/simple-app.js", async (session) => {
+			const file = "tests/fixtures/js/simple-app.js";
+			const bp = await session.setBreakpoint(file, 5, { owner: "ide" });
+			const again = session.setBreakpoint(file, 5);
+			await expect(again).rejects.toThrow(`${bp.ref} is already at ${file}:5, set in the IDE`);
+			await expect(session.setLogpoint(file, 5, "x")).rejects.toMatchObject({
+				next: `dbg break-rm ${bp.ref}, then set it again to change it`,
+			});
+		}));
+});
+
 describe("break-toggle", () => {
 	test("toggle disables and re-enables a breakpoint", () =>
 		withPausedSession("test-break-toggle", "tests/fixtures/js/simple-app.js", async (session) => {
