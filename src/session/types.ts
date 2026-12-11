@@ -124,6 +124,8 @@ export interface SessionStatus {
 	uptime: number;
 	scriptCount: number;
 	lastException?: { text: string; description?: string };
+	/** The processes the debugged one started: each can be attached to, in a session of its own */
+	children?: { pid: number; command: string }[];
 	/** Unix socket path where the daemon serves DAP for IDE frontends (VS Code). */
 	dapSocket?: string;
 	/** Whether an IDE frontend is currently connected to the DAP socket. */

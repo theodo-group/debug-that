@@ -11,6 +11,7 @@ const LaunchRequest = z.object({
 		brk: z.optional(z.boolean()),
 		port: z.optional(z.number()),
 		runtime: z.optional(z.string()),
+		children: z.optional(z.boolean()),
 	}),
 });
 

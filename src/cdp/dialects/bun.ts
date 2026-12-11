@@ -82,6 +82,7 @@ export class BunDialect implements InspectorDialect {
 			// dbg launches Bun held until it connects (see startInspected)
 			await this.jsc.send("Debugger.setPauseOnDebuggerStatements", { enabled: true });
 			await prepare();
+			await this.letChildrenRun();
 			if (intent.pauseAtEntry) await this.releaseAndPause(target);
 			else await this.jsc.send("Inspector.initialized");
 			return;
@@ -92,6 +93,18 @@ export class BunDialect implements InspectorDialect {
 		if (held) await this.releaseAndPause(target);
 		// Only now: a process held by --inspect-brk or ?break=1 starts with a debugger statement of Bun's
 		await this.jsc.send("Debugger.setPauseOnDebuggerStatements", { enabled: true });
+	}
+
+	/**
+	 * Bun is told to open its inspector through its environment, which a
+	 * child process inherits: a Bun child would claim the same socket, fail,
+	 * and take the program down a path it never takes otherwise. Takes that
+	 * out of what the program hands on, before any of its code runs.
+	 */
+	private async letChildrenRun(): Promise<void> {
+		await this.jsc.send("Runtime.evaluate", {
+			expression: "delete process.env.BUN_INSPECT, delete process.env.BUN_INSPECT_NOTIFY",
+		});
 	}
 
 	/** A loaded script binds by id; a URL binds every matching script as it compiles. */

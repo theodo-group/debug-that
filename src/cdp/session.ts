@@ -39,6 +39,7 @@ import type {
 } from "../session/types.ts";
 import { SourceMapResolver } from "../sourcemap/resolver.ts";
 import { UserError } from "../util/user-error.ts";
+import { inspectorPortOf } from "./attach-pid.ts";
 import { type CdpClient, ConnectionClosedError } from "./client.ts";
 import type { ConnectIntent, InspectorDialect, RuntimeName } from "./dialect.ts";
 import { openInspector } from "./dialects/index.ts";
@@ -126,7 +127,7 @@ export class CdpSession extends BaseSession {
 	stopRequested: "step" | "pause" | "entry" | null = null;
 	launchCommand: string[] | null = null;
 	readonly functionBreakpoints = new FunctionBreakpoints(this);
-	launchOptions: { brk?: boolean; port?: number } | null = null;
+	launchOptions: { brk?: boolean; port?: number; children?: boolean } | null = null;
 	/** Whether observers were told the target ended, so they are told once */
 	private endAnnounced = false;
 	/** Connecting: the stops and resumes that bring the program to its entry are not told to observers */
@@ -244,7 +245,7 @@ export class CdpSession extends BaseSession {
 
 	async launch(
 		command: string[],
-		options: { brk?: boolean; port?: number } = {},
+		options: { brk?: boolean; port?: number; children?: boolean } = {},
 	): Promise<LaunchResult> {
 		if (this.state !== "idle") {
 			throw new UserError("Session already has a live target", "dbg stop, then launch again");
@@ -261,6 +262,7 @@ export class CdpSession extends BaseSession {
 		const { proc, wsUrl, runtime } = await startInspected(command, {
 			runtime: this.runtimeHint,
 			port: options.port,
+			holdChildren: options.children ?? false,
 			log: this.log,
 		}).catch((err: Error) => {
 			this.log.error("inspector.failed", { error: err.message });
@@ -271,7 +273,11 @@ export class CdpSession extends BaseSession {
 		this.wsUrl = wsUrl;
 		this.targetIdentity = { pid: proc.pid, command: command.join(" ") };
 
-		await this.connect(wsUrl, runtime, { mode: "launch", pauseAtEntry: brk });
+		await this.connect(wsUrl, runtime, {
+			mode: "launch",
+			pauseAtEntry: brk,
+			holdChildren: options.children ?? false,
+		});
 
 		const result: LaunchResult = {
 			pid: proc.pid,
@@ -296,14 +302,13 @@ export class CdpSession extends BaseSession {
 		if (target.startsWith("ws://") || target.startsWith("wss://")) {
 			wsUrl = target;
 		} else {
-			// Treat as a port number
-			const port = parseInt(target, 10);
-			if (Number.isNaN(port) || port <= 0 || port > 65535) {
-				throw new Error(
-					`Invalid attach target: "${target}". Provide a ws:// URL or a port number.`,
+			if (!/^\d+$/.test(target)) {
+				throw new UserError(
+					`Invalid attach target: "${target}"`,
+					"dbg attach <port>, <pid> or <ws:// URL>",
 				);
 			}
-			wsUrl = await this.discoverWsUrl(port);
+			wsUrl = await this.discoverWsUrl(await this.inspectorPort(Number(target)));
 		}
 
 		this.wsUrl = wsUrl;
@@ -1189,6 +1194,23 @@ export class CdpSession extends BaseSession {
 	}
 
 	/** Inspectors bound to "localhost" may listen on one loopback only: Bun picks ::1, Node 127.0.0.1. */
+	/**
+	 * A number names an inspector port, or the pid of a Node.js process to
+	 * open the inspector of. A port that answers is taken as one; else a
+	 * process of that pid is.
+	 */
+	private async inspectorPort(number: number): Promise<number> {
+		if (number > 0 && number <= MAX_PORT) {
+			try {
+				await this.discoverWsUrl(number);
+				return number;
+			} catch (err) {
+				if (!isRunning(number)) throw err;
+			}
+		}
+		return inspectorPortOf(number);
+	}
+
 	private async discoverWsUrl(port: number): Promise<string> {
 		let response: Response | undefined;
 		let lastError: unknown;
@@ -1257,3 +1279,14 @@ function isTargetIdentity(value: unknown): value is TargetIdentity {
 const IDENTIFY_TARGET = `typeof process === "object" && process !== null
 	? { pid: process.pid, command: [process.execPath, ...process.argv.slice(1)].join(" ") }
 	: null`;
+
+const MAX_PORT = 65535;
+
+function isRunning(pid: number): boolean {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch {
+		return false;
+	}
+}

@@ -17,6 +17,8 @@ export interface Inspected {
 interface StartOptions {
 	/** TCP port for the inspector; by default each runtime picks how to listen */
 	port?: number;
+	/** Hold the processes the program starts as well, each until a debugger attaches */
+	holdChildren?: boolean;
 	log: Logger<"session">;
 }
 
@@ -47,9 +49,17 @@ class NodeLauncher implements Launcher {
 		return /^(node\d*|tsx|ts-node)$/.test(basename(executable));
 	}
 
-	async start(command: string[], { port = 0, dir, log }: LaunchContext) {
+	async start(command: string[], { port = 0, holdChildren, dir, log }: LaunchContext) {
 		const [bin = "", ...rest] = command;
-		const { proc, stderr } = spawn([bin, `--inspect-brk=${port}`, ...rest], process.env, dir, log);
+		// NODE_OPTIONS reaches every Node.js process started below this one,
+		// however it is started; each listens on a port of its own
+		const env = holdChildren
+			? {
+					...process.env,
+					NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --inspect-brk=0`.trim(),
+				}
+			: process.env;
+		const { proc, stderr } = spawn([bin, `--inspect-brk=${port}`, ...rest], env, dir, log);
 		const url = await untilInspectorOpens(
 			stderr.firstMatch(INSPECTOR_URL_REGEX),
 			proc,
@@ -77,7 +87,14 @@ class BunLauncher implements Launcher {
 		);
 	}
 
-	async start(command: string[], { port, dir, log }: LaunchContext) {
+	async start(command: string[], { port, holdChildren, dir, log }: LaunchContext) {
+		if (holdChildren) {
+			// Each would need an inspector socket of its own, and Bun takes one for all
+			throw new UserError(
+				"Child processes are held for a debugger on Node.js only",
+				"dbg launch without --children",
+			);
+		}
 		const notifyPath = join(dir, "ready.sock");
 		const wsUrl = port
 			? `ws://127.0.0.1:${port}/${crypto.randomUUID()}`

@@ -10,6 +10,7 @@ import {
 import { createSession } from "../session/factory.ts";
 import type { PendingConfig, Session } from "../session/session.ts";
 import type { StateSnapshot } from "../session/types.ts";
+import { childrenOf } from "../util/child-processes.ts";
 import { tryNext, UserError } from "../util/user-error.ts";
 import { suggestEvalFix } from "./eval-suggestions.ts";
 import { ensureSocketDir, getLogPath } from "./paths.ts";
@@ -160,10 +161,10 @@ server.onRequest(async (req: DaemonRequest): Promise<DaemonResponse> => {
 			return { ok: true, data: "pong" };
 
 		case "launch": {
-			const { command, brk = true, port, runtime } = req.args;
+			const { command, brk = true, port, runtime, children } = req.args;
 			const result = await oneStartAtATime(async () => {
 				const fresh = await freshSession(runtime, "dbg stop, then launch again");
-				return fresh.launch(command, { brk, port });
+				return fresh.launch(command, { brk, port, children });
 			});
 			return { ok: true, data: result };
 		}
@@ -182,7 +183,12 @@ server.onRequest(async (req: DaemonRequest): Promise<DaemonResponse> => {
 			if (!activeSession) {
 				return { ok: true, data: { session, state: "idle", uptime: 0, scriptCount: 0, ...ide } };
 			}
-			return { ok: true, data: { ...activeSession.getStatus(), ...ide } };
+			const status = activeSession.getStatus();
+			const children = status.pid ? childrenOf(status.pid) : [];
+			return {
+				ok: true,
+				data: { ...status, ...(children.length > 0 ? { children } : {}), ...ide },
+			};
 		}
 
 		case "state": {

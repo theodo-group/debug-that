@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { defineCommand } from "../cli/command.ts";
+import { MAX_SOURCE_LINE_WIDTH } from "../constants.ts";
 import { daemonRequest } from "../daemon/client.ts";
 import { formatLocation } from "../formatter/path.ts";
 
@@ -28,6 +29,16 @@ defineCommand({
 
 			if (data.pauseInfo) {
 				console.log(`  Paused: ${data.pauseInfo.reason} at ${formatLocation(data.pauseInfo)}`);
+			}
+			for (const child of data.children ?? []) {
+				const command =
+					child.command.length > MAX_SOURCE_LINE_WIDTH
+						? `${child.command.slice(0, MAX_SOURCE_LINE_WIDTH)}…`
+						: child.command;
+				console.log(`  Child: ${child.pid}  ${command}`);
+			}
+			if (data.children?.length) {
+				console.log("    -> To debug one: dbg --session <name> attach <pid>");
 			}
 			if (data.ideConnected) {
 				console.log("  IDE: connected (its user sees and drives this session too)");
