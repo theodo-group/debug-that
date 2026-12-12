@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- **`launch --brk` and `restart` always stop on the program's first line** (Node.js). Now and then, with breakpoints already set, Node.js reported its start stop inside its own module loader; dbg ran on from it, and the program went to its first breakpoint or to its end.
+- **Executables built by `bun build --compile` on Linux** are recognized as Bun again; they were launched as Node.js programs and exited before a debugger could connect.
+
 ## 0.13.0
 
 ### New Features

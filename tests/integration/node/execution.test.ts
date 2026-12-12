@@ -16,6 +16,7 @@ describe("Execution control", () => {
 				urlRegex: "step-app\\.js",
 			});
 			await session.continue();
+			await session.waitForState("paused");
 			expect(session.sessionState).toBe("paused");
 		}));
 

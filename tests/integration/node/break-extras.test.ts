@@ -137,6 +137,7 @@ describe("break --continue", () => {
 		withPausedSession("test-break-continue", "tests/fixtures/js/step-app.js", async (session) => {
 			await session.setBreakpoint("tests/fixtures/js/step-app.js", 12);
 			await session.continue();
+			await session.waitForState("paused");
 			expect(session.sessionState).toBe("paused");
 			expect(session.getStatus().pauseInfo?.line).toBe(12);
 		}));

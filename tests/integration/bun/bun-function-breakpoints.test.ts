@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { CdpSession } from "../../../src/cdp/session.ts";
-import { freeLoopbackPort, waitForPort, withSession } from "../../helpers.ts";
+import { consoleShows, freeLoopbackPort, waitForPort, withSession } from "../../helpers.ts";
 import { expectPausedIn, pausedWithin, wrappersInProcess } from "../function-breakpoints.ts";
 
 const APP = "tests/fixtures/js/live-app.js";
@@ -71,8 +71,8 @@ describe("Native breakpoint options (Bun)", () => {
 		withSession("bun-native-log", async (session) => {
 			await running(session);
 			await session.setLogpoint(APP, 5, '"calls", this.calls');
-			expect(await pausedWithin(session, 300)).toBe(false);
-			expect(session.getConsoleMessages().some((m) => m.text.includes("calls"))).toBe(true);
+			await consoleShows(session, ["calls"]);
+			expect(session.state).toBe("running");
 		}));
 });
 

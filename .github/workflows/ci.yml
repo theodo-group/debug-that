@@ -6,13 +6,21 @@ on:
   pull_request:
     branches: [main]
 
+# A newer push to the same branch makes the run under way pointless
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   lint:
     name: Lint & Typecheck
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
       - run: bun run lint
       - run: bun run typecheck
@@ -20,46 +28,59 @@ jobs:
   test-unit:
     name: Unit Tests
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
       - run: bun test tests/unit/
 
   test-integration-node:
     name: Integration Tests (Node.js)
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     strategy:
       matrix:
         node-version: [20, 22]
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node-version }}
       - run: bun install --frozen-lockfile
-      # Scenarios that run a dozen CLI commands, each a process to start, outlast the 5s default here
-      - run: bun test --concurrent --timeout 20000 tests/integration/node/
+      # Files in parallel, their tests concurrently. Scenarios that run a dozen
+      # CLI commands, each a process to start, can outlast the 5s default here
+      - run: bun test --parallel --concurrent --timeout 20000 tests/integration/node/ tests/integration/shared/
 
   test-integration-bun:
     name: Integration Tests (Bun)
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
-      - run: bun test --concurrent --timeout 20000 tests/integration/bun/
+      - run: bun test --parallel --concurrent --timeout 20000 tests/integration/bun/
 
   vscode-extension:
     name: VS Code Extension
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     defaults:
       run:
         working-directory: vscode-extension
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
       - uses: actions/setup-node@v4
         with:
           node-version: 22

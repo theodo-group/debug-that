@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { CdpSession } from "../../../src/cdp/session.ts";
-import { freeLoopbackPort, launchPaused, waitForNodeInspector } from "../../helpers.ts";
+import {
+	consoleShows,
+	freeLoopbackPort,
+	launchPaused,
+	waitForNodeInspector,
+} from "../../helpers.ts";
 import { expectPausedIn, pausedWithin, wrappersInProcess } from "../function-breakpoints.ts";
 
 const APP = "tests/fixtures/js/live-app.js";
@@ -104,7 +109,8 @@ describe("Function breakpoints (Node.js)", () => {
 		withRunning("node-fnbp-log", async (session) => {
 			const r = await session.setFunctionBreakpoint("service.ping", { log: '"pinged", label' });
 			expect(r.ref).toMatch(/^LP#/);
-			expect(await pausedWithin(session, 300)).toBe(false);
+			await consoleShows(session, ["pinged"]);
+			expect(session.state).toBe("running");
 			const logged = session.getConsoleMessages().map((m) => m.text);
 			expect(logged.some((t) => t.includes("pinged") && t.includes("tick"))).toBe(true);
 		}));

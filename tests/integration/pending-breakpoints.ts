@@ -107,6 +107,7 @@ export function describePendingBreakpoints(runtime: "node" | "bun"): void {
 				withEsmLoader("pending-esm-first-step", async (session) => {
 					await session.setBreakpoint(ESM_TARGET, 5);
 					await session.continue();
+					await session.waitForState("paused");
 					expect(session.getStack()[0]?.line).toBe(5);
 					await session.step("over");
 					expect(session.getStack()[0]?.line).toBe(6);

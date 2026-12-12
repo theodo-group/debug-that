@@ -40,7 +40,7 @@ export class Agent {
 		Bun.spawn(["bun", "run", "src/main.ts", "--daemon", this.session, ...timeout], {
 			stdio: ["ignore", "ignore", "ignore"],
 		}).unref();
-		// A socket file is no sign it accepts yet; an answer is (the bridge listens before it)
+		// A socket file is no sign it accepts yet; an answer is. The bridge's socket comes after
 		const deadline = Date.now() + EVENT_TIMEOUT_MS;
 		while (!(await this.answers()) || !existsSync(getDapSocketPath(this.session))) {
 			if (Date.now() > deadline) throw new Error("The daemon did not start");
@@ -88,12 +88,19 @@ export class TestIde {
 		socket.on("close", () => this.closedResolve());
 	}
 
-	static connect(session: string): Promise<TestIde> {
-		return new Promise((resolve, reject) => {
-			const socket = net.connect(getDapSocketPath(session));
-			socket.once("connect", () => resolve(new TestIde(socket)));
-			socket.once("error", reject);
-		});
+	/** Connects once the bridge accepts: its socket file is there a moment before it listens */
+	static async connect(session: string): Promise<TestIde> {
+		const deadline = Date.now() + EVENT_TIMEOUT_MS;
+		for (;;) {
+			const attempt = await new Promise<TestIde | Error>((resolve) => {
+				const socket = net.connect(getDapSocketPath(session));
+				socket.once("connect", () => resolve(new TestIde(socket)));
+				socket.once("error", resolve);
+			});
+			if (attempt instanceof TestIde) return attempt;
+			if (Date.now() > deadline) throw attempt;
+			await Bun.sleep(25);
+		}
 	}
 
 	/** Sends a request; resolves with the whole response, failed or not */

@@ -49,6 +49,7 @@ export function childProcessScenarios(runtime: "node" | "bun"): void {
 
 					await child.setBreakpoint("tests/fixtures/js/fork-child.js", 4);
 					await child.continue();
+					await child.waitForState("paused");
 					expect(child.getStack()[0]?.line).toBe(4);
 					expect(child.getStatus().pid).toBe(pid);
 				}),

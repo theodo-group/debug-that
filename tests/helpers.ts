@@ -1,3 +1,6 @@
+import { mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { CdpSession } from "../src/cdp/session.ts";
 
 /**
@@ -79,26 +82,56 @@ export async function withSession(
 	}
 }
 
-/** Resolves once something listens on the port, e.g. a target's inspector. Polls instead of guessing a delay. */
 /**
- * A port free on both loopback addresses. A random one can be held on one of
- * them only (macOS AirPlay holds 7000 on IPv4), which makes "localhost" ambiguous.
+ * A port for a test to start its program on: free on both loopback
+ * addresses, and nobody else's. Not one the system picks: it hands that one
+ * out again at once, to the next program started on "any port" (every
+ * `launch` here), and the test would attach to that program instead. So the
+ * port comes from below the range the system picks from, and is claimed
+ * across the test runner's processes. Both addresses, because a port can be
+ * held on one only (macOS AirPlay holds 7000 on IPv4), which makes
+ * "localhost" ambiguous.
  */
 export function freeLoopbackPort(): number {
-	for (let attempt = 0; attempt < 50; attempt++) {
-		const v4 = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
+	for (let attempt = 0; attempt < 200; attempt++) {
+		const port = TEST_PORTS.from + Math.floor(Math.random() * (TEST_PORTS.to - TEST_PORTS.from));
 		try {
-			Bun.listen({ hostname: "::1", port: v4.port, socket: { data() {} } }).stop(true);
-			return v4.port;
+			for (const hostname of ["127.0.0.1", "::1"]) {
+				Bun.listen({ hostname, port, socket: { data() {} } }).stop(true);
+			}
 		} catch {
-			// Taken on ::1: try another
-		} finally {
-			v4.stop(true);
+			continue; // Taken on one of them: try another
 		}
+		if (claimPort(port)) return port;
 	}
 	throw new Error("No port is free on both 127.0.0.1 and ::1");
 }
 
+/** Below the ports Linux (32768 up) and macOS (49152 up) give to programs that ask for any */
+const TEST_PORTS = { from: 20_000, to: 30_000 };
+
+/** How long a claim on a port holds: longer than any test uses one */
+const PORT_CLAIM_MS = 60_000;
+
+/** Whether the port is now this caller's: a file only one process can create says so */
+function claimPort(port: number): boolean {
+	const dir = join(tmpdir(), "dbg-test-ports");
+	mkdirSync(dir, { recursive: true });
+	const claim = join(dir, String(port));
+	try {
+		if (Date.now() - statSync(claim).mtimeMs > PORT_CLAIM_MS) rmSync(claim, { force: true });
+	} catch {
+		// Never claimed
+	}
+	try {
+		writeFileSync(claim, String(process.pid), { flag: "wx" });
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+/** Resolves once something listens on the port, e.g. a target's inspector. Polls instead of guessing a delay. */
 export async function waitForPort(port: number, timeoutMs = 10_000): Promise<void> {
 	const deadline = Date.now() + timeoutMs;
 	while (Date.now() < deadline) {
@@ -142,6 +175,20 @@ export async function consoleShows(
 		texts.filter((t) => !session.getConsoleMessages().some((m) => m.text.includes(t)));
 	while (missing().length > 0) {
 		if (Date.now() > deadline) throw new Error(`Console never showed: ${missing().join(", ")}`);
+		await Bun.sleep(20);
+	}
+}
+
+/** Resolves once no process has the pid: a killed one takes a moment to go. */
+export async function processGone(pid: number, timeoutMs = 10_000): Promise<void> {
+	const deadline = Date.now() + timeoutMs;
+	for (;;) {
+		try {
+			process.kill(pid, 0);
+		} catch {
+			return;
+		}
+		if (Date.now() > deadline) throw new Error(`Process ${pid} is still there`);
 		await Bun.sleep(20);
 	}
 }
