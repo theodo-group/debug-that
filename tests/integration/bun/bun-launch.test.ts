@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { stepTo, withSession } from "../../helpers.ts";
+import { continueUntil, LIVE_APP_UP, stepTo, withSession } from "../../helpers.ts";
 
 describe("Bun debugging", () => {
 	test("launches and pauses at entry, over a socket file only dbg knows", () =>
@@ -86,7 +86,7 @@ describe("Bun debugging", () => {
 	test("eval works while running", () =>
 		withSession("bun-test-live-eval", async (session) => {
 			await session.launch(["bun", "tests/fixtures/js/live-app.js"], { brk: true });
-			await session.continue();
+			await continueUntil(session, LIVE_APP_UP);
 			expect(session.state).toBe("running");
 			expect((await session.eval("typeof service.ping")).value).toBe('"function"');
 		}));

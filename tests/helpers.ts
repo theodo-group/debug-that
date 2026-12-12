@@ -224,3 +224,28 @@ export async function stepTo(session: Runnable, mode: "over" | "into" | "out"): 
 		throw new Error(`The step ${mode} did not stop within ${STOP_TIMEOUT_MS}ms`);
 	}
 }
+
+/**
+ * Continues, and resolves once the program has got far enough for the
+ * expression to be true in it: right after continue, none of its code has run.
+ */
+export async function continueUntil(
+	session: Pick<CdpSession, "continue" | "eval">,
+	expression: string,
+	timeoutMs = STOP_TIMEOUT_MS,
+): Promise<void> {
+	await session.continue();
+	const deadline = Date.now() + timeoutMs;
+	for (;;) {
+		const value = await session.eval(expression).then(
+			(result) => result.value,
+			() => undefined, // Not defined yet
+		);
+		if (value === "true") return;
+		if (Date.now() > deadline) throw new Error(`The program never made true: ${expression}`);
+		await Bun.sleep(20);
+	}
+}
+
+/** True once tests/fixtures/js/live-app.js has set its globals up */
+export const LIVE_APP_UP = 'typeof service === "object"';

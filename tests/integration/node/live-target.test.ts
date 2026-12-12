@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { CdpSession } from "../../../src/cdp/session.ts";
 import {
 	consoleShows,
+	continueUntil,
 	freeLoopbackPort,
+	LIVE_APP_UP,
 	launchPaused,
 	waitForNodeInspector,
 } from "../../helpers.ts";
@@ -12,7 +14,7 @@ const APP = "tests/fixtures/js/live-app.js";
 
 async function running(name: string): Promise<CdpSession> {
 	const session = await launchPaused(name, APP);
-	await session.continue();
+	await continueUntil(session, LIVE_APP_UP);
 	return session;
 }
 

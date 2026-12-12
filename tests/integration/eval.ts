@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { CdpSession } from "../../src/cdp/session.ts";
-import { withPausedSession } from "../helpers.ts";
+import { continueUntil, LIVE_APP_UP, withPausedSession } from "../helpers.ts";
 
 const PAUSED = "tests/fixtures/js/simple-app.js";
 const RUNNING = "tests/fixtures/js/live-app.js";
@@ -15,7 +15,7 @@ export function describeEval(runtime: "node" | "bun"): void {
 			`${runtime}-${name}`,
 			RUNNING,
 			async (session) => {
-				await session.continue();
+				await continueUntil(session, LIVE_APP_UP);
 				await fn(session);
 			},
 			runtime,
