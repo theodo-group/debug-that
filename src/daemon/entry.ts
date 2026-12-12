@@ -1,5 +1,6 @@
 import { describeCommand } from "../bridge/activity.ts";
 import { DapBridge } from "../bridge/server.ts";
+import { WAIT_MAYBE_PAUSE_TIMEOUT_MS, WAIT_PAUSE_TIMEOUT_MS } from "../constants.ts";
 import { createLogger } from "../logger/index.ts";
 import {
 	type DaemonRequest,
@@ -104,13 +105,6 @@ function requireSession(): Session | ErrorResponse {
 	};
 }
 
-/** The wait a command asked for with --wait, or the session's default when it did not */
-function boundedWait(waitMs: number | undefined) {
-	return waitMs === undefined
-		? undefined
-		: { waitForStop: true, timeoutMs: waitMs, throwOnTimeout: false };
-}
-
 /** A state still running after the wait asked for says so, so that it reads as a timeout, not a resume */
 function afterWait(state: StateSnapshot, waitMs: number | undefined): StateSnapshot {
 	if (waitMs !== undefined && state.status === "running") state.waitedMs = waitMs;
@@ -199,10 +193,10 @@ server.onRequest(async (req: DaemonRequest): Promise<DaemonResponse> => {
 			const session = requireSession();
 			if (isError(session)) return session;
 			const { waitMs } = req.args;
-			const wait = boundedWait(waitMs);
-			// Already running: there is nothing to resume, the wait is the point
-			if (wait && session.getStatus().state === "running") await session.waitUntilStopped(wait);
-			else await session.continue(wait);
+			// Already running and asked to wait: there is nothing to resume, the wait is the point
+			if (waitMs === undefined || session.getStatus().state !== "running") await session.continue();
+			// Without --wait: long enough to report a breakpoint hit right away
+			await session.waitUntilStopped(waitMs ?? WAIT_MAYBE_PAUSE_TIMEOUT_MS);
 			return { ok: true, data: afterWait(await session.buildState(), waitMs) };
 		}
 
@@ -210,7 +204,15 @@ server.onRequest(async (req: DaemonRequest): Promise<DaemonResponse> => {
 			const session = requireSession();
 			if (isError(session)) return session;
 			const { mode = "over", waitMs } = req.args;
-			await session.step(mode, boundedWait(waitMs));
+			await session.step(mode);
+			// A step ends in a stop, unless it runs into something that lasts: only --wait takes that
+			const stopped = await session.waitUntilStopped(waitMs ?? WAIT_PAUSE_TIMEOUT_MS);
+			if (!stopped && waitMs === undefined) {
+				throw new UserError(
+					`The step did not stop within ${WAIT_PAUSE_TIMEOUT_MS / 1000}s: the program still runs`,
+					"dbg continue --wait <seconds> to wait for it, or dbg pause",
+				);
+			}
 			return { ok: true, data: afterWait(await session.buildState(), waitMs) };
 		}
 

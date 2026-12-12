@@ -9,7 +9,7 @@ import { ensureSocketDir, getLogPath } from "../daemon/paths.ts";
 import { createLogger, type Logger } from "../logger/index.ts";
 import type { Owned, RefTable } from "../refs/ref-table.ts";
 import { pidOf } from "../session/attach-target.ts";
-import { BaseSession, type WaitForStopOptions } from "../session/base-session.ts";
+import { BaseSession } from "../session/base-session.ts";
 import type {
 	BreakpointListItem,
 	PendingConfig,
@@ -111,7 +111,7 @@ export class DapSession extends BaseSession {
 	private _sourcePaths: string[] = [];
 
 	// Promise that resolves when the adapter stops (for step/continue/pause)
-	private stoppedWaiter: { resolve: () => void; reject: (e: Error) => void } | null = null;
+	private stopWaiters = new Set<() => void>();
 	// Deduplicates concurrent fetchStackTrace calls
 	private _stackFetch: { stop: number; promise: Promise<void> } | null = null;
 	/** Counts stops, so that a stop announced once its stack is read is still the current one */
@@ -180,7 +180,7 @@ export class DapSession extends BaseSession {
 
 		// Wait briefly for a stopped event if stopOnEntry
 		if (options.brk !== false) {
-			await this.waitUntilStopped();
+			await this.nextStop();
 			if (this.isPaused()) await this.fetchStackTrace();
 			if (!this.isPaused()) {
 				const errors = this.consoleMessages
@@ -233,7 +233,7 @@ export class DapSession extends BaseSession {
 		}
 
 		// Wait briefly for initial stop
-		await this.waitUntilStopped({ timeoutMs: WAIT_MAYBE_PAUSE_TIMEOUT_MS, throwOnTimeout: false });
+		await this.nextStop(WAIT_MAYBE_PAUSE_TIMEOUT_MS);
 
 		// If we're not paused after waiting, the target is running
 		if (this.state === "idle") {
@@ -348,31 +348,16 @@ export class DapSession extends BaseSession {
 
 	// ── Execution control ─────────────────────────────────────────────
 
-	async continue(
-		options: WaitForStopOptions = {
-			waitForStop: true,
-			timeoutMs: WAIT_MAYBE_PAUSE_TIMEOUT_MS,
-			throwOnTimeout: false,
-		},
-	): Promise<void> {
+	async continue(): Promise<void> {
 		this.requireConnected();
 		this.requirePaused();
-		const thread = { threadId: this._threadId };
-		await this.resume("continue", thread, options.waitForStop === true ? options : undefined);
+		await this.resume("continue", { threadId: this._threadId });
 	}
 
-	async step(
-		mode: "over" | "into" | "out",
-		options: WaitForStopOptions = {
-			waitForStop: true,
-			timeoutMs: WAIT_PAUSE_TIMEOUT_MS,
-			throwOnTimeout: true,
-		},
-	): Promise<void> {
+	async step(mode: "over" | "into" | "out"): Promise<void> {
 		this.requireConnected();
 		this.requirePaused();
 		const command = mode === "into" ? "stepIn" : mode === "out" ? "stepOut" : "next";
-		const thread = { threadId: this._threadId };
 		// Adapters fail this one without a word (lldb-dap: "unknown error")
 		if (mode === "out" && this._stackFrames.length === 1) {
 			throw new UserError(
@@ -380,7 +365,7 @@ export class DapSession extends BaseSession {
 				"dbg continue, or dbg step over",
 			);
 		}
-		await this.resume(command, thread, options.waitForStop === false ? undefined : options);
+		await this.resume(command, { threadId: this._threadId });
 	}
 
 	async pause(): Promise<void> {
@@ -389,33 +374,32 @@ export class DapSession extends BaseSession {
 			throw new Error("Cannot pause: target is not running");
 		}
 
-		const waiter = this.waitUntilStopped();
+		const stopped = this.nextStop();
 		await this.client.send("pause", { threadId: this._threadId });
-		await waiter;
+		await stopped;
 		if (this.isPaused()) await this.fetchStackTrace();
 	}
 
 	/**
-	 * Sends a request that sets the current thread moving, and waits for its
-	 * next stop when asked to. The session counts as running from the moment
-	 * the request goes out, so the wait is for a stop that has not happened yet.
+	 * Sends a request that sets the current thread moving. The session counts
+	 * as running from the moment the request goes out, so a wait that follows
+	 * is for a stop that has not happened yet.
 	 */
-	private async resume(
-		command: string,
-		args: Record<string, unknown>,
-		waitFor?: WaitForStopOptions,
-	): Promise<void> {
+	private async resume(command: string, args: Record<string, unknown>): Promise<void> {
 		const wasPaused = this.state === "paused";
 		this.state = "running";
 		this.pauseInfo = null;
 		this._stackFrames = [];
 		this.refs.clearVolatile();
 		if (wasPaused) this.events.emit("resumed", undefined);
-
-		const waiter = waitFor ? this.waitUntilStopped(waitFor) : Promise.resolve();
 		await this.client.send(command, args);
-		await waiter;
-		if (this.isPaused()) await this.fetchStackTrace();
+	}
+
+	/** For a command whose stop is part of it: an error if the program still runs after the usual wait */
+	private async untilItStops(): Promise<void> {
+		if (!(await this.waitUntilStopped(WAIT_PAUSE_TIMEOUT_MS))) {
+			throw new Error(`The program did not stop within ${WAIT_PAUSE_TIMEOUT_MS}ms`);
+		}
 	}
 
 	// ── Breakpoints ───────────────────────────────────────────────────
@@ -1039,7 +1023,8 @@ export class DapSession extends BaseSession {
 
 		const frameId = this.resolveFrameId(frameRef);
 		// The adapter pops the frame and steps into it again, stopping on its first line
-		await this.resume("restartFrame", { frameId }, { throwOnTimeout: true });
+		await this.resume("restartFrame", { frameId });
+		await this.untilItStops();
 		return { status: "restarted" };
 	}
 
@@ -1118,7 +1103,8 @@ export class DapSession extends BaseSession {
 		const tempBp = await this.setBreakpoint(file, line);
 
 		try {
-			await this.continue({ waitForStop: true, throwOnTimeout: true });
+			await this.continue();
+			await this.untilItStops();
 		} finally {
 			// Remove the temporary breakpoint regardless of outcome
 			try {
@@ -1258,8 +1244,7 @@ export class DapSession extends BaseSession {
 			// Read the stack now, waited on or not: a caller (continue/step/pause)
 			// that fetches it after its waiter resolves joins this same fetch
 			const stack = this.fetchStackTrace();
-			this.stoppedWaiter?.resolve();
-			this.stoppedWaiter = null;
+			this.releaseStopWaiters();
 			// Observers are told once the stack is there to read
 			stack
 				.catch(() => {})
@@ -1290,8 +1275,7 @@ export class DapSession extends BaseSession {
 
 			// Resolve any waiting promise — the caller checks isPaused() to
 			// distinguish normal completion from unexpected termination.
-			this.stoppedWaiter?.resolve();
-			this.stoppedWaiter = null;
+			this.releaseStopWaiters();
 		});
 
 		dap.on("exited", (body: unknown) => {
@@ -1300,8 +1284,7 @@ export class DapSession extends BaseSession {
 			const exitCode = (body as { exitCode?: number } | undefined)?.exitCode;
 			this.announceEnded(exitCode === undefined ? {} : { exitCode });
 
-			this.stoppedWaiter?.resolve();
-			this.stoppedWaiter = null;
+			this.releaseStopWaiters();
 		});
 
 		dap.on("output", (body: unknown) => {
@@ -1460,38 +1443,28 @@ export class DapSession extends BaseSession {
 		);
 	}
 
-	/**
-	 * Create a promise that resolves when the debuggee stops (breakpoint, step complete,
-	 * exception, or program exit). Used by continue/step/pause/launch/attach.
-	 */
-	public waitUntilStopped(options?: WaitForStopOptions): Promise<void> {
+	async waitUntilStopped(timeoutMs = Number.POSITIVE_INFINITY): Promise<boolean> {
+		if (this.state === "running") await this.nextStop(timeoutMs);
+		if (this.isPaused()) await this.ensureStack();
+		return this.state !== "running";
+	}
+
+	/** Resolves at the next stopped event or the program's end, at once if paused, and after timeoutMs at the latest */
+	private nextStop(timeoutMs: number = WAIT_PAUSE_TIMEOUT_MS): Promise<void> {
 		if (this.isPaused()) return Promise.resolve();
-
-		const timeoutMs = options?.timeoutMs ?? WAIT_PAUSE_TIMEOUT_MS;
-		const throwOnTimeout = options?.throwOnTimeout ?? false;
-
-		return new Promise<void>((resolve, reject) => {
-			const timer = setTimeout(() => {
-				this.stoppedWaiter = null;
-				if (throwOnTimeout) {
-					reject(new Error(`Timed out waiting for stopped event (after ${timeoutMs}ms)`));
-				} else {
-					resolve();
-				}
-			}, timeoutMs);
-
-			this.stoppedWaiter = {
-				resolve: () => {
-					clearTimeout(timer);
-					this.stoppedWaiter = null;
-					resolve();
-				},
-				reject: (e: Error) => {
-					clearTimeout(timer);
-					this.stoppedWaiter = null;
-					reject(e);
-				},
+		return new Promise<void>((resolve) => {
+			const done = () => {
+				clearTimeout(timer);
+				this.stopWaiters.delete(done);
+				resolve();
 			};
+			const timer = Number.isFinite(timeoutMs) ? setTimeout(done, timeoutMs) : undefined;
+			this.stopWaiters.add(done);
 		});
+	}
+
+	/** A stop came, or the program ended: whoever waited for it goes on */
+	private releaseStopWaiters(): void {
+		for (const done of [...this.stopWaiters]) done();
 	}
 }

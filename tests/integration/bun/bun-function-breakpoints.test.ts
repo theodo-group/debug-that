@@ -1,13 +1,20 @@
 import { describe, expect, test } from "bun:test";
 import { CdpSession } from "../../../src/cdp/session.ts";
-import { consoleShows, freeLoopbackPort, waitForPort, withSession } from "../../helpers.ts";
+import {
+	consoleShows,
+	continueUntil,
+	freeLoopbackPort,
+	LIVE_APP_UP,
+	waitForPort,
+	withSession,
+} from "../../helpers.ts";
 import { expectPausedIn, pausedWithin, wrappersInProcess } from "../function-breakpoints.ts";
 
 const APP = "tests/fixtures/js/live-app.js";
 
 async function running(session: CdpSession) {
 	await session.launch(["bun", APP], { brk: true });
-	await session.continue();
+	await continueUntil(session, LIVE_APP_UP);
 }
 
 describe("Function breakpoints (Bun)", () => {

@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, unlinkSync } from "node:fs";
-import { REQUEST_TIMEOUT_MS } from "../constants.ts";
+import { CONNECT_RETRY_MS, REQUEST_TIMEOUT_MS, SPAWN_POLL_INTERVAL_MS } from "../constants.ts";
 import { DaemonResponseSchema, type ErrorResponse } from "../protocol/messages.ts";
 import type { ArgsForCmd, Cmd, ResponseDataMap } from "../protocol/response-map.ts";
 import { extractLines } from "../util/line-buffer.ts";
@@ -11,6 +11,9 @@ export type TypedResponse<C extends Cmd> = { ok: true; data: ResponseDataMap[C] 
 
 // ── Client ──────────────────────────────────────────────────────────
 
+/** The daemon's socket took no connection: no request went out */
+class ConnectionRefused extends Error {}
+
 export class DaemonClient {
 	private session: string;
 	private socketPath: string;
@@ -20,8 +23,32 @@ export class DaemonClient {
 		this.socketPath = getSocketPath(session);
 	}
 
-	/** `timeoutMs` covers requests that wait on the target by design, longer than the default. */
+	/**
+	 * `timeoutMs` covers requests that wait on the target by design, longer
+	 * than the default. A daemon that is alive refuses a connection now and
+	 * then, on a starved machine: nothing was sent yet, so it is asked again.
+	 */
 	async request<C extends Cmd>(
+		cmd: C,
+		args?: ArgsForCmd<C>,
+		options: { timeoutMs?: number } = {},
+	): Promise<TypedResponse<C>> {
+		const deadline = Date.now() + CONNECT_RETRY_MS;
+		for (;;) {
+			try {
+				return await this.send(cmd, args, options);
+			} catch (err) {
+				const again =
+					err instanceof ConnectionRefused &&
+					Date.now() < deadline &&
+					DaemonClient.isRunning(this.session);
+				if (!again) throw err;
+				await Bun.sleep(SPAWN_POLL_INTERVAL_MS);
+			}
+		}
+	}
+
+	private send<C extends Cmd>(
 		cmd: C,
 		args?: ArgsForCmd<C>,
 		{ timeoutMs = REQUEST_TIMEOUT_MS }: { timeoutMs?: number } = {},
@@ -92,7 +119,9 @@ export class DaemonClient {
 					connectError(_socket, error) {
 						settle(() =>
 							reject(
-								new Error(`Daemon not running for session "${sessionName}": ${error.message}`),
+								new ConnectionRefused(
+									`Daemon not running for session "${sessionName}": ${error.message}`,
+								),
 							),
 						);
 					},

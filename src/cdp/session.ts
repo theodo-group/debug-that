@@ -3,7 +3,6 @@ import { z } from "zod";
 import {
 	MAX_SOURCE_LINE_SLIDE,
 	STATE_WAIT_TIMEOUT_MS,
-	WAIT_MAYBE_PAUSE_TIMEOUT_MS,
 	WAIT_PAUSE_TIMEOUT_MS,
 } from "../constants.ts";
 import { ensureSocketDir, getLogPath } from "../daemon/paths.ts";
@@ -13,7 +12,7 @@ import { formatValue } from "../formatter/values.ts";
 import { createLogger, type Logger } from "../logger/index.ts";
 import type { Owned, RefTable } from "../refs/ref-table.ts";
 import { pidOf } from "../session/attach-target.ts";
-import { BaseSession, type WaitForStopOptions } from "../session/base-session.ts";
+import { BaseSession } from "../session/base-session.ts";
 import type {
 	BreakpointListItem,
 	BreakpointResult,
@@ -126,6 +125,10 @@ export class CdpSession extends BaseSession {
 	private probedLogs: Promise<void> = Promise.resolve();
 	/** A step or pause that was sent, or the entry pause a handshake reaches, not stopped yet */
 	stopRequested: "step" | "pause" | "entry" | null = null;
+	/** See ConnectTarget.guardEntry() */
+	guardsEntry = false;
+	/** See ConnectTarget.entryIsNextScript() */
+	private entryAtNextScript = false;
 	launchCommand: string[] | null = null;
 	readonly functionBreakpoints = new FunctionBreakpoints(this);
 	launchOptions: { brk?: boolean; port?: number; children?: boolean } | null = null;
@@ -651,25 +654,12 @@ export class CdpSession extends BaseSession {
 	}
 
 	// Execution control
-	async continue(
-		options: WaitForStopOptions = {
-			waitForStop: true,
-			timeoutMs: WAIT_MAYBE_PAUSE_TIMEOUT_MS,
-			throwOnTimeout: false,
-		},
-	): Promise<void> {
-		return continueExecution(this, options);
+	async continue(): Promise<void> {
+		return continueExecution(this);
 	}
 
-	async step(
-		mode: "over" | "into" | "out",
-		options: WaitForStopOptions = {
-			waitForStop: true,
-			timeoutMs: WAIT_PAUSE_TIMEOUT_MS,
-			throwOnTimeout: true,
-		},
-	): Promise<void> {
-		return stepExecution(this, mode, options);
+	async step(mode: "over" | "into" | "out"): Promise<void> {
+		return stepExecution(this, mode);
 	}
 
 	async pause(): Promise<void> {
@@ -805,31 +795,63 @@ export class CdpSession extends BaseSession {
 		});
 	}
 
-	/**
-	 * Resolves on the next reported pause, or once the target is gone; our
-	 * own entry pauses do not count. Call it before sending the command that
-	 * runs the target, so its pause cannot be missed.
-	 */
-	async waitUntilStopped(options?: WaitForStopOptions): Promise<void> {
-		const timeoutMs = options?.timeoutMs ?? WAIT_PAUSE_TIMEOUT_MS;
-		const pausesBefore = this.pauseCount;
-		const stopped = () => this.pauseCount > pausesBefore || this.state === "idle" || !this.cdp;
+	async waitUntilStopped(timeoutMs = Number.POSITIVE_INFINITY): Promise<boolean> {
+		const stopped = () => this.state !== "running" || !this.cdp;
+		return stopped() || this.onceState(stopped, timeoutMs);
+	}
 
-		return new Promise<void>((resolve, reject) => {
-			const finish = (timedOut: boolean) => {
+	/**
+	 * Resolves on the next stop reported from now on, or once the target is
+	 * gone; our own entry pauses do not count. For a command about to be sent
+	 * to a paused program, where "stopped" would already hold: asked before
+	 * the command, its stop cannot be missed.
+	 */
+	nextStop(timeoutMs = Number.POSITIVE_INFINITY): Promise<boolean> {
+		const stops = this.pauseCount;
+		return this.onceState(
+			() => this.pauseCount > stops || this.state === "idle" || !this.cdp,
+			timeoutMs,
+		);
+	}
+
+	async guardEntry(): Promise<void> {
+		this.guardsEntry = true;
+		await this.pending.guard();
+	}
+
+	entryIsNextScript(): void {
+		this.entryAtNextScript = true;
+	}
+
+	/**
+	 * The program runs: because the engine says so, or because the command
+	 * that sets it running is going out. The session does not wait to be
+	 * told (JSC does not say it of a step that stops again), so its state is
+	 * never a pause that is already over.
+	 */
+	nowRunning(): void {
+		if (this.state === "running") return;
+		this.state = "running";
+		this.pauseInfo = null;
+		this.pausedCallFrames = [];
+		this.refs.clearVolatile();
+		this._notifyStateWaiters();
+		if (!this.handshaking) this.events.emit("resumed", undefined);
+	}
+
+	/** True once the condition holds at a change of state, false if it did not within timeoutMs */
+	private onceState(holds: () => boolean, timeoutMs: number): Promise<boolean> {
+		return new Promise<boolean>((resolve) => {
+			const finish = (held: boolean) => {
 				clearTimeout(timer);
 				this.stateListeners.delete(onChange);
-				if (timedOut && options?.throwOnTimeout) {
-					reject(`Timed out waiting for paused event (after ${timeoutMs}ms)`);
-				} else {
-					resolve();
-				}
+				resolve(held);
 			};
 			const onChange = () => {
-				if (stopped()) finish(false);
+				if (holds()) finish(true);
 			};
 			const timer = Number.isFinite(timeoutMs)
-				? setTimeout(() => finish(true), timeoutMs)
+				? setTimeout(() => finish(false), timeoutMs)
 				: undefined;
 			this.stateListeners.add(onChange);
 		});
@@ -911,12 +933,17 @@ export class CdpSession extends BaseSession {
 		hitBreakpoints: string[],
 	): Promise<void> {
 		const beforeScript = p.reason === "instrumentation";
+		// The entry a handshake still looks for is here, if this script is the program's
+		const script = (p.data as { url?: string } | undefined)?.url;
+		const entry =
+			beforeScript && this.entryAtNextScript && !script?.startsWith(this.dialect.internalUrlPrefix);
+		if (entry) this.entryAtNextScript = false;
 		let reported = false;
 		try {
 			const hits = await this.pending.bindAtEntryPause(p, hitBreakpoints);
 			const underWay = this.stopRequested === "step" || this.stopRequested === "pause";
 			if (beforeScript) {
-				if (hits.length === 0 && underWay) await this.cdp?.send("Debugger.pause");
+				if (hits.length === 0 && (underWay || entry)) await this.cdp?.send("Debugger.pause");
 			} else if (hits.length > 0) {
 				this.reportPause(p, { reason: "breakpoint", hitBreakpoints: hits });
 				reported = true;
@@ -1044,6 +1071,12 @@ export class CdpSession extends BaseSession {
 		} finally {
 			if (this.stopRequested === "entry") this.stopRequested = null;
 			this.handshaking = false;
+			this.entryAtNextScript = false;
+			if (this.guardsEntry) {
+				this.guardsEntry = false;
+				// Back to what waiting breakpoints alone ask for
+				await this.pending.guard().catch(() => {});
+			}
 		}
 		// Observers hear where the handshake left the program, not the stops it took to get there
 		const shown = this.displayedPauseInfo();
@@ -1079,14 +1112,7 @@ export class CdpSession extends BaseSession {
 				}
 			},
 
-			resumed: () => {
-				this.state = "running";
-				this._notifyStateWaiters();
-				this.pauseInfo = null;
-				this.pausedCallFrames = [];
-				this.refs.clearVolatile();
-				if (!this.handshaking) this.events.emit("resumed", undefined);
-			},
+			resumed: () => this.nowRunning(),
 
 			scriptParsed: (script) => {
 				// Registered before anything binds to it, so that findScriptUrl() finds it

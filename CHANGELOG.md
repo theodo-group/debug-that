@@ -6,6 +6,9 @@
 
 - **`launch --brk` and `restart` always stop on the program's first line** (Node.js). Now and then, with breakpoints already set, Node.js reported its start stop inside its own module loader; dbg ran on from it, and the program went to its first breakpoint or to its end.
 - **Executables built by `bun build --compile` on Linux** are recognized as Bun again; they were launched as Node.js programs and exited before a debugger could connect.
+- **A command no longer fails with "Daemon not running" on a busy machine.** A daemon that is alive now and then refuses a connection when the machine is starved; the CLI asks again instead of giving up.
+- **`dbg step` on Bun shows the program running while the step is under way**, in `dbg status` and in the editor, instead of the pause it just left.
+- **A step that runs into something long** (`dbg step` without `--wait`) says after 5s that the program still runs, and what to do, instead of a bare timeout.
 
 ## 0.13.0
 

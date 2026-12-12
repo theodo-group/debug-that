@@ -1,6 +1,5 @@
 import type Protocol from "devtools-protocol/types/protocol.js";
 import type { RemoteObject } from "../formatter/values.ts";
-import type { WaitForStopOptions } from "../session/base-session.ts";
 
 export type RuntimeName = "node" | "bun";
 
@@ -23,7 +22,20 @@ export interface ConnectTarget {
 	isPaused(): boolean;
 	readonly pauseInfo: { reason: string; url?: string } | null;
 	readonly scripts: ReadonlyMap<string, unknown>;
-	waitUntilStopped(options?: WaitForStopOptions): Promise<void>;
+	/** Resolves on the next stop reported from now on, or once the target is gone */
+	nextStop(): Promise<unknown>;
+	/**
+	 * For a held program about to be released to stop at its entry. Until the
+	 * handshake ends, the engine keeps pausing before each new script, so
+	 * that the entry can still be taken there: see entryIsNextScript().
+	 */
+	guardEntry(): Promise<void>;
+	/**
+	 * The engine's own entry stop came in the runtime's code, not the
+	 * program's: the entry is before the program's next script. The session
+	 * stops there, and reports it as any other stop of the handshake.
+	 */
+	entryIsNextScript(): void;
 	waitUntilResumed(): Promise<void>;
 }
 

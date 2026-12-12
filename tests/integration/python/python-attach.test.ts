@@ -89,7 +89,7 @@ describe.skipIf(!HAS_DEBUGPY)("Python (debugpy) TCP attach", () => {
 			// with a breakpoint in the loop — LOOP_SCRIPT spins for ~5s which is
 			// plenty of margin.
 			await session.setBreakpoint(LOOP_SCRIPT, LOOP_BREAK_LINE);
-			await session.waitUntilStopped({ timeoutMs: 5_000, throwOnTimeout: true });
+			expect(await session.waitUntilStopped(5_000)).toBe(true);
 
 			expect(session.getStatus().state).toBe("paused");
 			// buildState fetches the stack (waitUntilStopped alone doesn't).

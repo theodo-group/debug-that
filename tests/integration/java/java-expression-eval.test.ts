@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import type { DapSession } from "../../../src/dap/session.ts";
+import { continueToStop } from "../../helpers.ts";
 import { HAS_JAVA, withJavaSession } from "./helpers.ts";
 
 const FIXTURES_DIR = resolve("tests/fixtures/java");
@@ -12,7 +13,7 @@ const BP_LINE = 26; // System.out.println("pause here")
 async function launchAtPause(session: DapSession): Promise<void> {
 	await session.launch([EXPR_JAVA], { brk: true });
 	await session.setBreakpoint(EXPR_JAVA, BP_LINE);
-	await session.continue({ waitForStop: true, throwOnTimeout: true });
+	await continueToStop(session);
 }
 
 describe.skipIf(!HAS_JAVA)("Java expression evaluation (compile+inject)", () => {

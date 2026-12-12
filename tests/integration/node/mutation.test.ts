@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { withDebuggerSession, withPausedSession, withSession } from "../../helpers.ts";
+import { stepTo, withDebuggerSession, withPausedSession, withSession } from "../../helpers.ts";
 
 describe("Mutation: setVariable", () => {
 	test("set variable changes value", () =>
@@ -32,13 +32,13 @@ describe("Mutation: setVariable", () => {
 describe("Mutation: setReturnValue", () => {
 	test("set-return changes return value", () =>
 		withDebuggerSession("test-set-return", "tests/fixtures/js/mutation-app.js", async (session) => {
-			await session.step("into");
+			await stepTo(session, "into");
 			await session.waitForState("paused");
-			await session.step("into");
+			await stepTo(session, "into");
 			await session.waitForState("paused");
-			await session.step("over");
+			await stepTo(session, "over");
 			await session.waitForState("paused");
-			await session.step("over");
+			await stepTo(session, "over");
 			await session.waitForState("paused");
 			const result = await session.setReturnValue("99");
 			expect(result.value).toBe("99");

@@ -14,7 +14,12 @@ test("a dropped vm context leaves the session running", () =>
 		await session.waitForState("paused");
 		await session.continue();
 		// The context goes within the first ~100ms; the debugger statement comes well after
-		await expect(session.waitForState("idle", 800)).rejects.toThrow();
+		// Not expect(...).rejects: waiting that long inside it, bun:test loses the inspector's messages
+		const idled = await session.waitForState("idle", 800).then(
+			() => true,
+			() => false,
+		);
+		expect(idled).toBe(false);
 		expect(session.sessionState).toBe("running");
 		await session.waitForState("paused", 5000);
 		expect(session.pauseInfo?.reason).toBe("debugger");

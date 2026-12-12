@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { withPausedSession } from "../../helpers.ts";
+import { continueToStop, withPausedSession } from "../../helpers.ts";
 
 /** The compiled fixture, shipped without its map declaration, and the same minified */
 const APP_JS = "tests/fixtures/sourcemap/app.js";
@@ -67,7 +67,7 @@ describe("A source map paired with a script", () => {
 				const mapPath = join(dir, "app.js.map");
 				copyFileSync(APP_JS_MAP, mapPath);
 				await session.attachSourceMap("app.js", mapPath);
-				await session.continue({ waitForStop: true, throwOnTimeout: true });
+				await continueToStop(session);
 
 				const stack = session.getStack();
 				expect(stack[0]?.file).toContain("app.ts");
@@ -85,7 +85,7 @@ describe("A source map paired with a script", () => {
 				const bp = await session.setBreakpoint("app.ts", 13);
 				expect(bp.pending).toBeUndefined();
 				expect(bp.location.url).toContain("app.ts");
-				await session.continue({ waitForStop: true, throwOnTimeout: true });
+				await continueToStop(session);
 
 				const stack = session.getStack();
 				expect(stack[0]?.functionName).toBe("add");
@@ -141,7 +141,7 @@ describe("A pretty-printed script", () => {
 
 			const bp = await session.setBreakpoint(PRETTY, line);
 			expect(bp.location.url).toContain(PRETTY);
-			await session.continue({ waitForStop: true, throwOnTimeout: true });
+			await continueToStop(session);
 
 			const stack = session.getStack();
 			expect(stack[0]?.functionName).toBe("s");

@@ -258,7 +258,7 @@ export class BunDialect implements InspectorDialect {
 	 */
 	private async releaseAndPause(target: ConnectTarget): Promise<void> {
 		await this.jsc.send("Debugger.setPauseForInternalScripts", { shouldPause: false });
-		const stopped = target.waitUntilStopped({ timeoutMs: Number.POSITIVE_INFINITY });
+		const stopped = target.nextStop();
 		await this.jsc.send("Debugger.pause");
 		await this.jsc.send("Inspector.initialized");
 		await stopped;

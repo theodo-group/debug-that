@@ -40,6 +40,9 @@ export const SPAWN_TIMEOUT_MS = 5_000;
 /** Interval between polls when waiting for the daemon socket to appear. */
 export const SPAWN_POLL_INTERVAL_MS = 50;
 
+/** How long the CLI keeps asking a live daemon that refuses its connection (a starved machine). */
+export const CONNECT_RETRY_MS = 3_000;
+
 /** Max number of internal bootstrap pauses to skip (Node.js v24+ --inspect-brk). */
 export const MAX_INTERNAL_PAUSE_SKIPS = 5;
 
@@ -49,10 +52,10 @@ export const MAX_SOURCE_LINE_SLIDE = 100;
 /** Default timeout for waitForState polling. */
 export const STATE_WAIT_TIMEOUT_MS = 5_000;
 
-/** Default timeout for waitUntilStopped (when debugging SHALL pauses). */
+/** How long a command whose stop is part of it (step, pause, run-to) waits for that stop */
 export const WAIT_PAUSE_TIMEOUT_MS = 5_000;
 
-/** Default timeout for waitUntilStopped (when debugging MAYBE pauses). */
+/** How long `dbg continue` without --wait waits, to report a breakpoint hit right away */
 export const WAIT_MAYBE_PAUSE_TIMEOUT_MS = 500;
 
 /** Max console/exception messages to retain in memory per session. */

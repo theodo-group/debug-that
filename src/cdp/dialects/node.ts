@@ -21,6 +21,8 @@ export class NodeDialect implements InspectorDialect {
 	readonly dropsMessagesAtExit = false;
 
 	private beforeScriptsBreakpoint: string | null = null;
+	/** Whether Node.js made its "Break on start" stop, wherever it landed */
+	private startStopReported = false;
 	/** The program's own context, among those V8 reports */
 	private defaultContextId: number | null = null;
 
@@ -29,7 +31,11 @@ export class NodeDialect implements InspectorDialect {
 	/** V8 lists the breakpoints a pause hit; console calls come on the Runtime domain. */
 	subscribe(events: TargetEvents): void {
 		forwardSharedEvents(this.cdp, events);
-		this.cdp.on("Debugger.paused", (p) => events.paused(p, p.hitBreakpoints));
+		this.cdp.on("Debugger.paused", (p) => {
+			// A reason of Node.js's own, not in the protocol's list
+			if ((p.reason as string) === "Break on start") this.startStopReported = true;
+			events.paused(p, p.hitBreakpoints);
+		});
 		this.cdp.on("Debugger.scriptParsed", (p) => {
 			events.scriptParsed({
 				scriptId: p.scriptId,
@@ -245,64 +251,25 @@ export class NodeDialect implements InspectorDialect {
 		target: ConnectTarget,
 		atFirstStop: () => Promise<void> = async () => {},
 	): Promise<void> {
-		const startStop = await this.watchStartStop();
-		try {
-			if (!target.isPaused()) {
-				const stopped = target.waitUntilStopped(HELD_PROGRAM_STOPS);
-				await this.cdp.send("Debugger.pause");
-				await this.cdp.send("Runtime.runIfWaitingForDebugger");
-				await stopped;
-			}
-			for (let skips = 0; skips < MAX_INTERNAL_PAUSE_SKIPS; skips++) {
-				if (!target.isPaused() || !target.pauseInfo?.url?.startsWith(this.internalUrlPrefix)) break;
-				startStop.missedIfReported();
-				const stopped = target.waitUntilStopped(HELD_PROGRAM_STOPS);
-				await this.cdp.send("Debugger.resume");
-				await stopped;
-			}
-		} finally {
-			await startStop.unwatch();
+		await target.guardEntry();
+		if (!target.isPaused()) {
+			const stopped = target.nextStop();
+			await this.cdp.send("Debugger.pause");
+			await this.cdp.send("Runtime.runIfWaitingForDebugger");
+			await stopped;
+		}
+		for (let skips = 0; skips < MAX_INTERNAL_PAUSE_SKIPS; skips++) {
+			if (!target.isPaused() || !target.pauseInfo?.url?.startsWith(this.internalUrlPrefix)) break;
+			// Node.js stops "on start" in the next function it calls once the entry
+			// module is ready: the program's, usually. Now and then it is one of its
+			// loader's, when a command of ours is handled in between; running on
+			// from there would run the program
+			if (this.startStopReported) target.entryIsNextScript();
+			const stopped = target.nextStop();
+			await this.cdp.send("Debugger.resume");
+			await stopped;
 		}
 		if (target.isPaused()) await atFirstStop();
-	}
-
-	/**
-	 * Node.js stops "on start" in the next function it calls once the entry
-	 * module is ready: the program's, usually. Now and then it is one of its
-	 * loader's, when a command of ours is handled in between, and the program
-	 * would run on from there. The stop to take then is the one before the
-	 * program's script runs, which V8 only makes for scripts compiled after it
-	 * was asked to: so it is asked before the program is released. V8 does not
-	 * stay in that stop, but pauses on the script's first statement if asked
-	 * during it.
-	 */
-	private async watchStartStop() {
-		const guarded = this.beforeScriptsBreakpoint !== null;
-		await this.pauseBeforeNewScripts(true);
-		let startReported = false;
-		let missed = false;
-		const onPaused = (p: Protocol.Debugger.PausedEvent) => {
-			// A reason of Node.js's own, not in the protocol's list
-			if ((p.reason as string) === "Break on start") startReported = true;
-			const script = (p.data as { url?: string } | undefined)?.url;
-			if (missed && p.reason === "instrumentation" && !script?.startsWith(this.internalUrlPrefix)) {
-				missed = false;
-				// Sent as the event arrives: before anyone resumes from this stop
-				void this.cdp.send("Debugger.pause").catch(() => {});
-			}
-		};
-		this.cdp.on("Debugger.paused", onPaused);
-		return {
-			/** To call at a stop in Node.js's own code: if it was the start stop, the program's is still to come */
-			missedIfReported: () => {
-				missed = startReported;
-			},
-			unwatch: async () => {
-				this.cdp.off("Debugger.paused", onPaused);
-				// The session's own guard for waiting breakpoints is left as it asked
-				if (!guarded) await this.pauseBeforeNewScripts(false).catch(() => {});
-			},
-		};
 	}
 
 	/**
@@ -312,7 +279,7 @@ export class NodeDialect implements InspectorDialect {
 	 */
 	private async release(target: ConnectTarget, atFirstStop: () => Promise<void>): Promise<void> {
 		if (!target.isPaused()) {
-			const stopped = target.waitUntilStopped(HELD_PROGRAM_STOPS);
+			const stopped = target.nextStop();
 			await this.cdp.send("Runtime.runIfWaitingForDebugger");
 			await stopped;
 		}
@@ -338,9 +305,6 @@ export class NodeDialect implements InspectorDialect {
 		}
 	}
 }
-
-/** A program held for dbg stops once released; nothing but its end can keep that from coming */
-const HELD_PROGRAM_STOPS = { timeoutMs: Number.POSITIVE_INFINITY };
 
 /** node:inspector's console reaches inspector clients only, where console.log also prints */
 const nodeLog: JsLogger = (expression) =>

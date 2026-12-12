@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { resolve } from "node:path";
 import { DapSession } from "../../../src/dap/session.ts";
+import { continueToStop } from "../../helpers.ts";
 import { HAS_LLDB } from "./has-lldb.ts";
 
 const HELLO_BINARY = "tests/fixtures/c/hello";
@@ -21,7 +22,7 @@ async function withDapSession(
 async function launchAtMain(session: DapSession): Promise<void> {
 	await session.launch([HELLO_BINARY], { brk: true });
 	await session.setBreakpoint(HELLO_SOURCE, 4); // int x = 42;
-	await session.continue({ waitForStop: true, throwOnTimeout: true });
+	await continueToStop(session);
 }
 
 describe.skipIf(!HAS_LLDB)("LLDB run-to", () => {

@@ -19,7 +19,7 @@ describe.skipIf(!CAN_ATTACH)("LLDB attach", () => {
 
 			// libuv's timer loop: the interval above runs it every 20ms
 			await session.setFunctionBreakpoint("uv__run_timers");
-			await session.waitUntilStopped({ timeoutMs: 10_000, throwOnTimeout: true });
+			expect(await session.waitUntilStopped(10_000)).toBe(true);
 			expect(session.getStatus().state).toBe("paused");
 			const snapshot = await session.buildState({ stack: true, code: true });
 			expect(snapshot.stack?.[0]?.functionName).toContain("uv__run_timers");

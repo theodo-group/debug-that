@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { resolve } from "node:path";
 import { $ } from "bun";
 import { DapSession } from "../../../src/dap/session.ts";
+import { continueToStop, stepTo } from "../../helpers.ts";
 import { HAS_LLDB } from "./has-lldb.ts";
 
 const HAS_CC = (await $`which cc`.nothrow().quiet()).exitCode === 0;
@@ -57,7 +58,7 @@ describe.skipIf(!HAS_LLDB || !HAS_CC)("LLDB symbols and remap", () => {
 			await session.launch([STRIPPED_BINARY], { brk: true });
 
 			// Step a few times to land inside main's body
-			for (let i = 0; i < 3; i++) await session.step("over");
+			for (let i = 0; i < 3; i++) await stepTo(session, "over");
 
 			expect(session.getStatus().state).toBe("paused");
 
@@ -78,7 +79,7 @@ describe.skipIf(!HAS_LLDB || !HAS_CC)("LLDB symbols and remap", () => {
 
 			// Breakpoints and vars should work (preRunCommands didn't break anything)
 			await session.setBreakpoint(HELLO_SOURCE, 6);
-			await session.continue({ waitForStop: true, throwOnTimeout: true });
+			await continueToStop(session);
 
 			expect(session.getStatus().state).toBe("paused");
 
@@ -95,7 +96,7 @@ describe.skipIf(!HAS_LLDB || !HAS_CC)("LLDB symbols and remap", () => {
 			await session.launch([FAKEPATH_BINARY], { brk: true });
 
 			await session.setFunctionBreakpoint("main");
-			await session.continue({ waitForStop: true, throwOnTimeout: true });
+			await continueToStop(session);
 
 			expect(session.getStatus().state).toBe("paused");
 
@@ -114,7 +115,7 @@ describe.skipIf(!HAS_LLDB || !HAS_CC)("LLDB symbols and remap", () => {
 
 			// With remap applied, file:line breakpoints resolve to real files
 			await session.setBreakpoint(HELLO_SOURCE, 6);
-			await session.continue({ waitForStop: true, throwOnTimeout: true });
+			await continueToStop(session);
 
 			expect(session.getStatus().state).toBe("paused");
 
@@ -138,7 +139,7 @@ describe.skipIf(!HAS_LLDB || !HAS_CC)("LLDB symbols and remap", () => {
 			await session.launch([FAKEPATH_BINARY], { brk: true });
 
 			await session.setBreakpoint(HELLO_SOURCE, 6);
-			await session.continue({ waitForStop: true, throwOnTimeout: true });
+			await continueToStop(session);
 
 			expect(session.getStatus().state).toBe("paused");
 
@@ -155,7 +156,7 @@ describe.skipIf(!HAS_LLDB || !HAS_CC)("LLDB symbols and remap", () => {
 			await session.addRemap("/other/fake/path", "/tmp");
 
 			await session.setBreakpoint(HELLO_SOURCE, 6);
-			await session.continue({ waitForStop: true, throwOnTimeout: true });
+			await continueToStop(session);
 
 			const stack = session.getStack();
 			expect(stack[0]?.file).toContain(FIXTURES_DIR);

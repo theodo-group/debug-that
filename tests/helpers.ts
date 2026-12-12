@@ -2,6 +2,7 @@ import { mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CdpSession } from "../src/cdp/session.ts";
+import type { Session } from "../src/session/session.ts";
 
 /**
  * Launch a session with --inspect-brk and wait for the initial pause.
@@ -131,19 +132,25 @@ function claimPort(port: number): boolean {
 	}
 }
 
+/** Whether a connection is taken there, now. An attempt that says neither yes nor no counts as no. */
+async function accepts(hostname: string, port: number): Promise<boolean> {
+	const attempt = Bun.connect({ hostname, port, socket: { data() {} } }).then(
+		(socket) => {
+			socket.end();
+			return true;
+		},
+		() => false,
+	);
+	return Promise.race([attempt, Bun.sleep(500).then(() => false)]);
+}
+
 /** Resolves once something listens on the port, e.g. a target's inspector. Polls instead of guessing a delay. */
 export async function waitForPort(port: number, timeoutMs = 10_000): Promise<void> {
 	const deadline = Date.now() + timeoutMs;
 	while (Date.now() < deadline) {
 		// Both loopbacks, by address: inspectors bound to "localhost" may listen on ::1 only
 		for (const hostname of ["127.0.0.1", "::1"]) {
-			try {
-				const socket = await Bun.connect({ hostname, port, socket: { data() {} } });
-				socket.end();
-				return;
-			} catch {
-				// Not listening there (yet)
-			}
+			if (await accepts(hostname, port)) return;
 		}
 		await Bun.sleep(50);
 	}
@@ -192,3 +199,53 @@ export async function processGone(pid: number, timeoutMs = 10_000): Promise<void
 		await Bun.sleep(20);
 	}
 }
+
+/** What the two helpers below drive: any session, whatever its protocol */
+type Runnable = Pick<Session, "continue" | "step" | "waitUntilStopped">;
+
+/** Longer than any stop takes on a starved machine; a test that reaches it has lost its program */
+const STOP_TIMEOUT_MS = 15_000;
+
+/** Continues, and waits for the stop that follows: a pause, or the program's end */
+export async function continueToStop(
+	session: Runnable,
+	timeoutMs = STOP_TIMEOUT_MS,
+): Promise<void> {
+	await session.continue();
+	if (!(await session.waitUntilStopped(timeoutMs))) {
+		throw new Error(`The program still runs ${timeoutMs}ms after continue`);
+	}
+}
+
+/** Steps, and waits for the stop the step ends in */
+export async function stepTo(session: Runnable, mode: "over" | "into" | "out"): Promise<void> {
+	await session.step(mode);
+	if (!(await session.waitUntilStopped(STOP_TIMEOUT_MS))) {
+		throw new Error(`The step ${mode} did not stop within ${STOP_TIMEOUT_MS}ms`);
+	}
+}
+
+/**
+ * Continues, and resolves once the program has got far enough for the
+ * expression to be true in it: right after continue, none of its code has run.
+ */
+export async function continueUntil(
+	session: Pick<CdpSession, "continue" | "eval">,
+	expression: string,
+	timeoutMs = STOP_TIMEOUT_MS,
+): Promise<void> {
+	await session.continue();
+	const deadline = Date.now() + timeoutMs;
+	for (;;) {
+		const value = await session.eval(expression).then(
+			(result) => result.value,
+			() => undefined, // Not defined yet
+		);
+		if (value === "true") return;
+		if (Date.now() > deadline) throw new Error(`The program never made true: ${expression}`);
+		await Bun.sleep(20);
+	}
+}
+
+/** True once tests/fixtures/js/live-app.js has set its globals up */
+export const LIVE_APP_UP = 'typeof service === "object"';

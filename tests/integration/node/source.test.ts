@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { withPausedSession } from "../../helpers.ts";
+import { stepTo, withPausedSession } from "../../helpers.ts";
 
 describe("Inspection commands", () => {
 	test("getSource returns lines around pause location with current marker", () =>
@@ -83,13 +83,13 @@ describe("Inspection commands", () => {
 		withPausedSession("test-stack-nested", "tests/fixtures/js/step-app.js", async (session) => {
 			let currentLine = session.getStatus().pauseInfo?.line ?? 0;
 			while (currentLine < 10 && session.sessionState === "paused") {
-				await session.step("over");
+				await stepTo(session, "over");
 				currentLine = session.getStatus().pauseInfo?.line ?? currentLine;
 			}
-			await session.step("into");
+			await stepTo(session, "into");
 			const line = session.getStatus().pauseInfo?.line;
 			if (line !== undefined && line >= 10) {
-				await session.step("into");
+				await stepTo(session, "into");
 			}
 			expect(session.sessionState).toBe("paused");
 			const stack = session.getStack();

@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import type { DapSession } from "../../../src/dap/session.ts";
+import { continueToStop, stepTo } from "../../helpers.ts";
 import { HAS_JAVA, withJavaSession } from "./helpers.ts";
 
 const FIXTURES_DIR = resolve("tests/fixtures/java");
@@ -46,7 +47,7 @@ describe.skipIf(!HAS_JAVA)("Java debugging (launch)", () => {
 	test("continue runs program to completion", () =>
 		withJavaSession("java-test-continue", async (session) => {
 			await launchAtMain(session);
-			await session.continue({ waitForStop: true, throwOnTimeout: true });
+			await continueToStop(session);
 			expect(session.getStatus().state).toBe("idle");
 		}));
 
@@ -64,7 +65,7 @@ describe.skipIf(!HAS_JAVA)("Java debugging (launch)", () => {
 			await session.launch([HELLO_JAVA], { brk: true });
 			const bp = await session.setBreakpoint(HELLO_JAVA, 10);
 			expect(bp.ref).toMatch(/^BP#/);
-			await session.continue({ waitForStop: true, throwOnTimeout: true });
+			await continueToStop(session);
 			expect(session.getStatus().state).toBe("paused");
 			const stack = session.getStack();
 			expect(stack[0]?.file).toContain("Hello.java");
@@ -93,7 +94,7 @@ describe.skipIf(!HAS_JAVA)("Java debugging (launch)", () => {
 		withJavaSession("java-test-cond-bp", async (session) => {
 			await session.launch([HELLO_JAVA], { brk: true });
 			await session.setBreakpoint(HELLO_JAVA, 9, { condition: "x == 42" });
-			await session.continue({ waitForStop: true, throwOnTimeout: true });
+			await continueToStop(session);
 
 			expect(session.getStatus().state).toBe("paused");
 			const result = await session.eval("x");
@@ -113,7 +114,7 @@ describe.skipIf(!HAS_JAVA)("Java debugging (launch)", () => {
 		withJavaSession("java-test-step-over", async (session) => {
 			await launchAtMain(session);
 			const line0 = session.getStack()[0]?.line;
-			await session.step("over");
+			await stepTo(session, "over");
 			expect(session.getStack()[0]?.line).not.toBe(line0);
 		}));
 
@@ -121,8 +122,8 @@ describe.skipIf(!HAS_JAVA)("Java debugging (launch)", () => {
 		withJavaSession("java-test-step-into", async (session) => {
 			await session.launch([HELLO_JAVA], { brk: true });
 			await session.setBreakpoint(HELLO_JAVA, 10);
-			await session.continue({ waitForStop: true, throwOnTimeout: true });
-			await session.step("into");
+			await continueToStop(session);
+			await stepTo(session, "into");
 			const stack = session.getStack();
 			expect(stack[0]?.functionName).toContain("greet");
 		}));
@@ -131,8 +132,8 @@ describe.skipIf(!HAS_JAVA)("Java debugging (launch)", () => {
 		withJavaSession("java-test-step-out", async (session) => {
 			await session.launch([HELLO_JAVA], { brk: true });
 			await session.setBreakpoint(HELLO_JAVA, 3);
-			await session.continue({ waitForStop: true, throwOnTimeout: true });
-			await session.step("out");
+			await continueToStop(session);
+			await stepTo(session, "out");
 			const stack = session.getStack();
 			expect(stack[0]?.functionName).toContain("main");
 		}));
@@ -142,8 +143,8 @@ describe.skipIf(!HAS_JAVA)("Java debugging (launch)", () => {
 	test("getVars returns local variables", () =>
 		withJavaSession("java-test-vars", async (session) => {
 			await launchAtMain(session);
-			await session.step("over");
-			await session.step("over");
+			await stepTo(session, "over");
+			await stepTo(session, "over");
 			const vars = await session.getVars();
 			const names = vars.map((v) => v.name);
 			expect(names).toContain("x");
@@ -153,7 +154,7 @@ describe.skipIf(!HAS_JAVA)("Java debugging (launch)", () => {
 	test("getVars shows int and String types", () =>
 		withJavaSession("java-test-var-types", async (session) => {
 			await launchAtMain(session);
-			await session.step("over");
+			await stepTo(session, "over");
 			const vars = await session.getVars();
 			const xVar = vars.find((v) => v.name === "x");
 			expect(xVar).toBeDefined();
@@ -181,7 +182,7 @@ describe.skipIf(!HAS_JAVA)("Java debugging (launch)", () => {
 	test("eval simple variable returns value", () =>
 		withJavaSession("java-test-eval", async (session) => {
 			await launchAtMain(session);
-			await session.step("over");
+			await stepTo(session, "over");
 			const result = await session.eval("x");
 			expect(result.value).toContain("42");
 		}));
@@ -202,7 +203,7 @@ describe.skipIf(!HAS_JAVA)("Java debugging (launch)", () => {
 		withJavaSession("java-test-exc-all", async (session) => {
 			await session.launch([EXCEPTION_JAVA], { brk: true });
 			await session.setExceptionPause("all");
-			await session.continue({ waitForStop: true, throwOnTimeout: true });
+			await continueToStop(session);
 			expect(session.getStatus().state).toBe("paused");
 			const stack = session.getStack();
 			expect(stack[0]?.file).toContain("ExceptionApp.java");
