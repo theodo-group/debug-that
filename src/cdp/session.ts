@@ -125,6 +125,10 @@ export class CdpSession extends BaseSession {
 	private probedLogs: Promise<void> = Promise.resolve();
 	/** A step or pause that was sent, or the entry pause a handshake reaches, not stopped yet */
 	stopRequested: "step" | "pause" | "entry" | null = null;
+	/** See ConnectTarget.guardEntry() */
+	guardsEntry = false;
+	/** See ConnectTarget.entryIsNextScript() */
+	private entryAtNextScript = false;
 	launchCommand: string[] | null = null;
 	readonly functionBreakpoints = new FunctionBreakpoints(this);
 	launchOptions: { brk?: boolean; port?: number; children?: boolean } | null = null;
@@ -810,6 +814,15 @@ export class CdpSession extends BaseSession {
 		);
 	}
 
+	async guardEntry(): Promise<void> {
+		this.guardsEntry = true;
+		await this.pending.guard();
+	}
+
+	entryIsNextScript(): void {
+		this.entryAtNextScript = true;
+	}
+
 	/**
 	 * The program runs: because the engine says so, or because the command
 	 * that sets it running is going out. The session does not wait to be
@@ -920,12 +933,17 @@ export class CdpSession extends BaseSession {
 		hitBreakpoints: string[],
 	): Promise<void> {
 		const beforeScript = p.reason === "instrumentation";
+		// The entry a handshake still looks for is here, if this script is the program's
+		const script = (p.data as { url?: string } | undefined)?.url;
+		const entry =
+			beforeScript && this.entryAtNextScript && !script?.startsWith(this.dialect.internalUrlPrefix);
+		if (entry) this.entryAtNextScript = false;
 		let reported = false;
 		try {
 			const hits = await this.pending.bindAtEntryPause(p, hitBreakpoints);
 			const underWay = this.stopRequested === "step" || this.stopRequested === "pause";
 			if (beforeScript) {
-				if (hits.length === 0 && underWay) await this.cdp?.send("Debugger.pause");
+				if (hits.length === 0 && (underWay || entry)) await this.cdp?.send("Debugger.pause");
 			} else if (hits.length > 0) {
 				this.reportPause(p, { reason: "breakpoint", hitBreakpoints: hits });
 				reported = true;
@@ -1053,6 +1071,12 @@ export class CdpSession extends BaseSession {
 		} finally {
 			if (this.stopRequested === "entry") this.stopRequested = null;
 			this.handshaking = false;
+			this.entryAtNextScript = false;
+			if (this.guardsEntry) {
+				this.guardsEntry = false;
+				// Back to what waiting breakpoints alone ask for
+				await this.pending.guard().catch(() => {});
+			}
 		}
 		// Observers hear where the handshake left the program, not the stops it took to get there
 		const shown = this.displayedPauseInfo();

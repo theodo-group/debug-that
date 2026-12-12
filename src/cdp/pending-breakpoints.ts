@@ -23,6 +23,8 @@ export interface PendingHost {
 	resolveToRuntime(file: string, line: number, column?: number): ResolvedLocation | null;
 	/** Tells observers the breakpoint set changed */
 	notifyBreakpointsChanged(): void;
+	/** A handshake is keeping the pauses before new scripts for the program's entry */
+	readonly guardsEntry: boolean;
 }
 
 interface JustBound {
@@ -69,7 +71,7 @@ export class PendingBreakpoints {
 		// instrumentation pause (V8, ES modules) also covers bundles
 		await Promise.all([
 			this.entries.sync(files),
-			this.host.dialect.pauseBeforeNewScripts(files.size > 0),
+			this.host.dialect.pauseBeforeNewScripts(files.size > 0 || this.host.guardsEntry),
 		]);
 	}
 
