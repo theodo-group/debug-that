@@ -132,19 +132,25 @@ function claimPort(port: number): boolean {
 	}
 }
 
+/** Whether a connection is taken there, now. An attempt that says neither yes nor no counts as no. */
+async function accepts(hostname: string, port: number): Promise<boolean> {
+	const attempt = Bun.connect({ hostname, port, socket: { data() {} } }).then(
+		(socket) => {
+			socket.end();
+			return true;
+		},
+		() => false,
+	);
+	return Promise.race([attempt, Bun.sleep(500).then(() => false)]);
+}
+
 /** Resolves once something listens on the port, e.g. a target's inspector. Polls instead of guessing a delay. */
 export async function waitForPort(port: number, timeoutMs = 10_000): Promise<void> {
 	const deadline = Date.now() + timeoutMs;
 	while (Date.now() < deadline) {
 		// Both loopbacks, by address: inspectors bound to "localhost" may listen on ::1 only
 		for (const hostname of ["127.0.0.1", "::1"]) {
-			try {
-				const socket = await Bun.connect({ hostname, port, socket: { data() {} } });
-				socket.end();
-				return;
-			} catch {
-				// Not listening there (yet)
-			}
+			if (await accepts(hostname, port)) return;
 		}
 		await Bun.sleep(50);
 	}
