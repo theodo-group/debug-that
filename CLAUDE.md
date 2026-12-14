@@ -28,7 +28,7 @@ src/
     connection.ts # IdeConnection: DAP requests -> Session, Session events -> DAP events
     breakpoints.ts # BreakpointSync: one breakpoint set between IDE and session
     inspection.ts # PauseView: frames/scopes/variables in the IDE's own RefTable
-    protocol.ts   # What bridge and extension agree on beyond DAP; imported by both
+    protocol.ts   # What bridge, CLI and extension agree on beyond DAP (incl. `dbg ide`); imported by both
     wire.ts       # DAP framing over a Bun socket
   cdp/          # Chrome DevTools Protocol (Node.js / Bun)
     session.ts    # CdpSession (extends BaseSession)
@@ -42,6 +42,7 @@ src/
   ide/          # Editors dbg installs its extension into (`dbg install`)
     target.ts     # IdeTarget: one implementation per kind of editor
     vscode-family.ts # VS Code, Cursor, Windsurf...: same extension, another command line
+    windows.ts    # The editor windows that are open, and asking one to join a session (`dbg ide`)
   refs/         # @ref system (mapping short refs to V8 IDs)
   formatter/    # Output formatting (variables, source, stack traces)
   commands/     # Command implementations (break, step, eval, etc.)

@@ -79,3 +79,9 @@ export const MAX_REQUEST_SIZE = 1_048_576; // 1MB
 
 /** Max bytes of adapter stderr to retain for error reporting. */
 export const MAX_STDERR_BUFFER = 4_096;
+
+/** Time an editor window has to say what it is (`dbg ide`): it answers from memory */
+export const IDE_WINDOW_INFO_TIMEOUT_MS = 2_000;
+
+/** Time an editor window has to join a session (`dbg ide attach`): it starts a debug session */
+export const IDE_WINDOW_ATTACH_TIMEOUT_MS = 20_000;

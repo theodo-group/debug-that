@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0
+
+- **Follow agent**: a window open on a project joins by itself the debug session an agent starts there. A switch in the status bar turns it off and on (`debug-that.followAgent`); a session you disconnect from is left alone until it ends.
+- The agent can bring a window in with `dbg ide attach`, and see the open windows with `dbg ide` (debug-that CLI 0.14 or later).
+
 ## 0.1.0
 
 First release.

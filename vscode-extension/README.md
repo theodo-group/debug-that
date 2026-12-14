@@ -24,9 +24,15 @@ source maps, Python (debugpy), C, C++, Rust and Swift (LLDB), and Java.
    A CLI that predates this extension cannot share its session: VS Code says so,
    and `npm install -g debug-that@latest` fixes it.
 2. Let your agent debug: `dbg launch --brk node src/app.js`.
-3. Join it: click **Agent: default** in the status bar, or run
-   **debug-that: Debug with Agent…** from the Command Palette, or pick
-   **Agent session "default"** in the Run and Debug view.
+3. That is all: a window open on the project joins the session by itself
+   (**Follow agent**, on by default), and shows where the program is paused.
+
+**Follow agent** has a switch in the status bar, shown while an agent debugs
+in the window's folders. Off, the session waits in the status bar instead:
+click **Agent: default**, run **debug-that: Debug with Agent…** from the
+Command Palette, pick **Agent session "default"** in the Run and Debug view,
+or let the agent bring the window in with `dbg ide attach`. A session you
+disconnect from is left alone until it ends.
 
 Attaching before the agent starts anything works too: VS Code waits for the
 agent to launch a program in the session.
@@ -87,6 +93,7 @@ Start the program yourself and let the agent join with `dbg --session <name>`:
 | --- | --- | --- |
 | `debug-that.command` | (found) | The CLI used to start a session's daemon when none runs. Empty: `dbg` or `debug-that` from the `PATH`, the workspace's `node_modules`, or `~/.bun/bin`, `/opt/homebrew/bin`, `/usr/local/bin`. |
 | `debug-that.args` | `[]` | Arguments before the CLI's own, e.g. `["run", "${workspaceFolder}/src/main.ts"]` with `bun` as the command, to run debug-that from its sources. |
+| `debug-that.followAgent` | `true` | Join by itself an agent's debug session started in a folder this window has open. `dbg ide attach` joins either way. |
 | `debug-that.statusBar` | `true` | Show the agent sessions this window is not debugging in the status bar. |
 
 Joining a session the agent started needs no CLI at all: VS Code connects to

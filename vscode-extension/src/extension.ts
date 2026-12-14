@@ -1,9 +1,12 @@
 import * as vscode from "vscode";
 import { AdapterFactory } from "./adapter";
 import { AgentBreakpoints } from "./agent-breakpoints";
-import { attachTo, ConfigurationProvider, DEBUG_TYPE } from "./configuration";
+import { ConfigurationProvider, DEBUG_TYPE } from "./configuration";
 import { getLogPath, runningSessions, status } from "./daemon";
+import { FollowAgent } from "./follow";
+import { AgentSessions } from "./sessions";
 import { SessionStatusBar } from "./status-bar";
+import { WindowServer } from "./window-server";
 
 /**
  * debug-that in VS Code: debug the program your agent debugs, together.
@@ -13,8 +16,12 @@ import { SessionStatusBar } from "./status-bar";
 export function activate(context: vscode.ExtensionContext): void {
 	const output = vscode.window.createOutputChannel("debug-that");
 	const configurations = new ConfigurationProvider();
+	const sessions = new AgentSessions();
+	const follow = new FollowAgent(sessions);
 	context.subscriptions.push(
 		output,
+		sessions,
+		follow,
 		vscode.debug.registerDebugConfigurationProvider(DEBUG_TYPE, configurations),
 		vscode.debug.registerDebugConfigurationProvider(
 			DEBUG_TYPE,
@@ -23,8 +30,12 @@ export function activate(context: vscode.ExtensionContext): void {
 		),
 		vscode.debug.registerDebugAdapterDescriptorFactory(DEBUG_TYPE, new AdapterFactory(output)),
 		new AgentBreakpoints(),
-		new SessionStatusBar(),
-		vscode.commands.registerCommand("debug-that.attach", (session?: string) => attach(session)),
+		new SessionStatusBar(sessions),
+		new WindowServer(sessions, follow, output),
+		vscode.commands.registerCommand("debug-that.attach", (session?: string) =>
+			attach(follow, session),
+		),
+		vscode.commands.registerCommand("debug-that.toggleFollow", () => follow.toggle()),
 		vscode.commands.registerCommand("debug-that.openLog", () => openLog()),
 	);
 }
@@ -32,10 +43,10 @@ export function activate(context: vscode.ExtensionContext): void {
 export function deactivate(): void {}
 
 /** Joins an agent session: the one named, the only one, or the one picked */
-async function attach(named?: string): Promise<void> {
+async function attach(follow: FollowAgent, named?: string): Promise<void> {
 	const session = named ?? (await pickSession("Debug the program of which agent session?"));
 	if (!session) return;
-	await vscode.debug.startDebugging(vscode.workspace.workspaceFolders?.[0], attachTo(session));
+	await follow.join(session);
 }
 
 async function openLog(): Promise<void> {

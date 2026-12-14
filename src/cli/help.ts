@@ -153,8 +153,10 @@ Examples:
   dbg hotpatch src/utils.js           # JS/TS: apply the edited file without a restart
   dbg --session api launch node api.js             # several programs: one session each
 
-With a human in their editor, on the same session (dbg install adds the extension to VS Code, Cursor, Windsurf):
-  dbg status                          # says "IDE: connected" once they joined
+With a human, in their editor (dbg install adds the extension to VS Code, Cursor, Windsurf):
+  dbg launch --brk node app.js        # their editor joins by itself when it is open on this folder
+  dbg ide attach                      # bring it in now, when it does not follow; dbg ide lists windows
+  dbg status                          # says "IDE: connected" once they are in
   dbg break-ls                        # theirs are marked (set in the IDE): leave them alone
   dbg state                           # they can step too: check where the program is first`;
 
