@@ -73,6 +73,15 @@ tests/
 - **Error messages** should suggest the next valid command
 - Use **Bun APIs** over Node.js equivalents (WebSocket, Bun.serve, etc.)
 
+## The Architecture Diagram
+
+The README's diagram is drawn with [neodraw](https://github.com/theodo-group/neodraw). Edit `docs/architecture.neodraw`, then redraw the image:
+
+```bash
+neodraw check docs/architecture.neodraw
+neodraw export docs/architecture.neodraw --png -o docs/architecture.png
+```
+
 ## Adding a New Command
 
 1. Create `src/commands/<name>.ts`

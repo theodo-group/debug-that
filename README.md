@@ -58,7 +58,7 @@ Node.js (and tsx), Bun, Python, Java, C / C++ / Rust / Swift through LLDB, and C
   <img src="docs/architecture.png" alt="The agent runs the dbg CLI and the human uses an editor; both talk to one daemon per session, which debugs the program through CDP or a debug adapter" />
 </p>
 
-Each `dbg` command talks to a daemon that holds the session; the editor talks to the same daemon over the Debug Adapter Protocol. The diagram's source is [`docs/architecture.neodraw`](docs/architecture.neodraw).
+Each `dbg` command talks to a daemon that holds the session; the editor talks to the same daemon over the Debug Adapter Protocol. The diagram is drawn with [neodraw](https://github.com/theodo-group/neodraw) from [`docs/architecture.neodraw`](docs/architecture.neodraw): `neodraw export docs/architecture.neodraw --png -o docs/architecture.png` redraws it.
 
 ## More
 
