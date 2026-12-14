@@ -69,6 +69,26 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun test --parallel --concurrent --timeout 20000 tests/integration/bun/
 
+  binary:
+    name: Compiled Binary (no Bun installed)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: bun install --frozen-lockfile
+      # Every platform, as a release does: a target that stops compiling
+      # shows here
+      - run: bun run build:binaries
+      # This machine's binary, installed with npm from the packed packages
+      # and run through the launcher on a PATH without bun
+      - run: sh scripts/smoke-binary.sh --no-build
+
   vscode-extension:
     name: VS Code Extension
     runs-on: ubuntu-latest
