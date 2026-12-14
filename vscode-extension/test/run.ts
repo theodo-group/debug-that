@@ -22,6 +22,8 @@ fs.writeFileSync(
 	JSON.stringify({
 		"debug-that.command": "bun",
 		"debug-that.args": ["run", path.join(repo, "src/main.ts")],
+		// The scenarios join by hand, but for the ones about following
+		"debug-that.followAgent": false,
 		"workbench.startupEditor": "none",
 		"security.workspace.trust.enabled": false,
 		"update.mode": "none",

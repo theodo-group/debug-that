@@ -23,6 +23,8 @@ export interface DaemonStatus {
 	command?: string;
 	pauseInfo?: { reason: string; url?: string; line?: number };
 	ideConnected?: boolean;
+	/** Where the session was started; absent from a debug-that older than "Follow agent" */
+	cwd?: string;
 }
 
 /** The sessions whose daemon listens for an editor */

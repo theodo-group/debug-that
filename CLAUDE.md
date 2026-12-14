@@ -2,7 +2,7 @@
 
 ## Project Overview
 CLI debugger built with Bun, optimized for AI agent consumption.
-Supports Node.js (CDP), Bun (JSC/WebKit), and native code via LLDB (DAP).
+Supports Node.js (CDP), Bun (JSC/WebKit), Chrome pages (CDP, attach only, beta), and native code via LLDB (DAP).
 
 ## Tech Stack
 - **Runtime**: Bun
@@ -28,13 +28,13 @@ src/
     connection.ts # IdeConnection: DAP requests -> Session, Session events -> DAP events
     breakpoints.ts # BreakpointSync: one breakpoint set between IDE and session
     inspection.ts # PauseView: frames/scopes/variables in the IDE's own RefTable
-    protocol.ts   # What bridge and extension agree on beyond DAP; imported by both
+    protocol.ts   # What bridge, CLI and extension agree on beyond DAP (incl. `dbg ide`); imported by both
     wire.ts       # DAP framing over a Bun socket
   cdp/          # Chrome DevTools Protocol (Node.js / Bun)
     session.ts    # CdpSession (extends BaseSession)
     session-*.ts  # CDP method modules (breakpoints, execution, inspection, etc.)
     dialect.ts    # InspectorDialect interface (what differs between V8 and JSC)
-    dialects/     # NodeDialect, BunDialect + openInspector() (socket + runtime probing)
+    dialects/     # V8Dialect (NodeDialect, ChromeDialect), BunDialect + openInspector() (socket + runtime probing)
     client.ts     # CdpClient WebSocket wrapper
   dap/          # Debug Adapter Protocol (LLDB, Python, etc.)
     session.ts    # DapSession (extends BaseSession)
@@ -42,6 +42,7 @@ src/
   ide/          # Editors dbg installs its extension into (`dbg install`)
     target.ts     # IdeTarget: one implementation per kind of editor
     vscode-family.ts # VS Code, Cursor, Windsurf...: same extension, another command line
+    windows.ts    # The editor windows that are open, and asking one to join a session (`dbg ide`)
   refs/         # @ref system (mapping short refs to V8 IDs)
   formatter/    # Output formatting (variables, source, stack traces)
   commands/     # Command implementations (break, step, eval, etc.)
@@ -51,7 +52,7 @@ src/
   constants.ts  # Centralized timeout/limit constants
 tests/
   unit/         # Unit tests
-  integration/  # Integration tests (node/, bun/, lldb/, shared/)
+  integration/  # Integration tests (node/, bun/, chrome/, lldb/, shared/)
     ide-bridge*.ts # Agent (dbg CLI) + IDE (DAP) scenarios, run per runtime
   ide-harness.ts # Agent and TestIde drivers for the bridge scenarios
   fixtures/     # Test fixture scripts

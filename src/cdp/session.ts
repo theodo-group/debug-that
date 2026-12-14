@@ -41,7 +41,7 @@ import { SourceMapResolver } from "../sourcemap/resolver.ts";
 import { UserError } from "../util/user-error.ts";
 import { inspectorPortOf } from "./attach-pid.ts";
 import { type CdpClient, ConnectionClosedError } from "./client.ts";
-import type { ConnectIntent, InspectorDialect, RuntimeName } from "./dialect.ts";
+import type { ConnectIntent, InspectorDialect, PageIdentity, RuntimeName } from "./dialect.ts";
 import { openInspector } from "./dialects/index.ts";
 import { type Evaluated, evaluateValue } from "./evaluate.ts";
 import { ExitStop } from "./exit-stop.ts";
@@ -106,6 +106,8 @@ export class CdpSession extends BaseSession {
 	wsUrl: string | null = null;
 	/** Who answered at wsUrl: the process dbg launched, or the one an attach reached */
 	targetIdentity: TargetIdentity | null = null;
+	/** The page attached to, when the target is one and not a process */
+	private page: PageIdentity | null = null;
 	onProcessExit: Set<() => void> = new Set();
 	blackboxPatterns: string[] = [];
 	disabledBreakpoints: Map<string, DisabledBreakpoint> = new Map();
@@ -236,7 +238,7 @@ export class CdpSession extends BaseSession {
 		this.pending = new PendingBreakpoints(this, this.log);
 	}
 
-	get runtime(): "node" | "bun" | "unknown" {
+	get runtime(): RuntimeName | "unknown" {
 		return this._dialect?.name ?? this.runtimeHint ?? "unknown";
 	}
 
@@ -322,10 +324,11 @@ export class CdpSession extends BaseSession {
 		this.wsUrl = wsUrl;
 		await this.connect(wsUrl, this.runtimeHint, { mode: "attach" });
 		this.targetIdentity = await this.identifyTarget();
+		this.page = await this.dialect.page().catch(() => null);
 		await this.changingBreakpoints(() => this.functionBreakpoints.adoptLeftovers());
 
 		this.events.emit("started", undefined);
-		return { wsUrl, target: this.targetIdentity ?? undefined };
+		return { wsUrl, target: this.targetIdentity ?? undefined, page: this.page ?? undefined };
 	}
 
 	/** Any process can hold a port, including a stale one; only the target can say who it is. */
@@ -347,6 +350,8 @@ export class CdpSession extends BaseSession {
 			status.pid = this.targetIdentity.pid;
 			status.command = this.targetIdentity.command;
 		}
+
+		if (this.page) status.page = this.page.url;
 
 		if (this.wsUrl) {
 			status.wsUrl = this.wsUrl;
@@ -412,6 +417,7 @@ export class CdpSession extends BaseSession {
 		this._notifyStateWaiters();
 		this.wsUrl = null;
 		this.targetIdentity = null;
+		this.page = null;
 		this.scripts.clear();
 		this.pending.reset();
 		this.stopRequested = null;
@@ -1259,7 +1265,7 @@ export class CdpSession extends BaseSession {
 		if (!targets.success) {
 			throw new Error(`Inspector at port ${port} answered with something other than a target list`);
 		}
-		const target = targets.data[0];
+		const target = soleTarget(targets.data, port);
 		if (!target) {
 			throw new Error(`No debug targets found at port ${port}`);
 		}
@@ -1270,13 +1276,40 @@ export class CdpSession extends BaseSession {
 	}
 }
 
+/**
+ * The target an attach by port means. A process lists itself alone; a browser
+ * lists its pages among workers and its own UI, and only a single page is
+ * what was meant without a doubt.
+ */
+function soleTarget(targets: InspectorTarget[], port: number): InspectorTarget | undefined {
+	const pages = targets.filter((t) => t.type === "page");
+	if (pages.length <= 1) return pages[0] ?? targets[0];
+	const list = pages.map(
+		(page) =>
+			`  ${JSON.stringify(page.title ?? "")}  ${page.url ?? ""}  ${page.webSocketDebuggerUrl ?? ""}`,
+	);
+	throw new UserError(
+		`The browser at port ${port} has ${pages.length} pages open:\n${list.join("\n")}`,
+		"dbg attach <ws:// URL of the page to debug>",
+	);
+}
+
 /** A logged value as the program's console prints it: a string as is, the rest as dbg shows it */
 function printedValue(value: RemoteObject): string {
 	return value.type === "string" ? String(value.value) : formatValue(value);
 }
 
 /** What an inspector's /json lists: one entry per debuggable target */
-const InspectorTargets = z.array(z.object({ webSocketDebuggerUrl: z.optional(z.string()) }));
+const InspectorTargets = z.array(
+	z.object({
+		/** "node" for a process; "page", "service_worker" and others in a browser */
+		type: z.optional(z.string()),
+		title: z.optional(z.string()),
+		url: z.optional(z.string()),
+		webSocketDebuggerUrl: z.optional(z.string()),
+	}),
+);
+type InspectorTarget = z.infer<typeof InspectorTargets>[number];
 
 function isTargetIdentity(value: unknown): value is TargetIdentity {
 	return (

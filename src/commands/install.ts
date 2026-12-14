@@ -40,7 +40,11 @@ defineCommand({
 				return 0;
 			}
 			const allDone = await installInEditors(editors, (line) => console.log(line));
-			if (allDone) console.log("A session the agent starts now shows in the editor's status bar.");
+			if (allDone) {
+				console.log(
+					"An editor open on a project now joins the debug session an agent starts there.",
+				);
+			}
 			return allDone ? 0 : 1;
 		}
 

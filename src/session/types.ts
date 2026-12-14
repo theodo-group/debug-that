@@ -105,6 +105,8 @@ export interface AttachResult {
 	wsUrl: string;
 	/** The process reached, as it describes itself */
 	target?: TargetIdentity;
+	/** The web page reached, when the target is a browser's */
+	page?: { title: string; url: string };
 }
 
 export interface TargetIdentity {
@@ -118,6 +120,8 @@ export interface SessionStatus {
 	pid?: number;
 	/** The debugged process's command line, when it can tell */
 	command?: string;
+	/** The debugged web page's address, as it was when attached to */
+	page?: string;
 	wsUrl?: string;
 	/** As shown: source-mapped, lines and columns counted from 1 */
 	pauseInfo?: PauseInfo;
@@ -133,4 +137,6 @@ export interface SessionStatus {
 	dapSocket?: string;
 	/** Whether an IDE frontend is currently connected to the DAP socket. */
 	ideConnected?: boolean;
+	/** Where the session was started: an editor follows the sessions started in its folders */
+	cwd?: string;
 }

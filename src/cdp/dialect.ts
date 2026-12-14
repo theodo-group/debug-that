@@ -1,7 +1,7 @@
 import type Protocol from "devtools-protocol/types/protocol.js";
 import type { RemoteObject } from "../formatter/values.ts";
 
-export type RuntimeName = "node" | "bun";
+export type RuntimeName = "node" | "bun" | "chrome";
 
 /**
  * Why the session is connecting; decides which initial state the dialect must
@@ -98,10 +98,17 @@ export interface TargetEvents {
 	contextDestroyed(): void;
 }
 
+/** The web page a browser's inspector debugs */
+export interface PageIdentity {
+	title: string;
+	url: string;
+}
+
 /**
  * Everything that differs between the inspector protocols of the supported
- * runtimes (V8 behind Node.js, JavaScriptCore behind Bun). A dialect is bound
- * to one open inspector socket for its whole life.
+ * runtimes: the engine (V8, JavaScriptCore) and what hosts it (Node.js, Bun,
+ * a Chrome page). A dialect is bound to one open inspector socket for its
+ * whole life.
  */
 export interface InspectorDialect {
 	readonly name: RuntimeName;
@@ -122,6 +129,9 @@ export interface InspectorDialect {
 		intent: ConnectIntent,
 		prepare: () => Promise<void>,
 	): Promise<void>;
+
+	/** The page behind the socket; null where the target is a process */
+	page(): Promise<PageIdentity | null>;
 
 	/** Forwards the target's events in one shape; call before connect, so none is missed. */
 	subscribe(events: TargetEvents): void;

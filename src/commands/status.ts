@@ -27,6 +27,7 @@ defineCommand({
 
 			if (data.pid) console.log(`  PID: ${data.pid}`);
 			if (data.command) console.log(`  Command: ${data.command}`);
+			if (data.page) console.log(`  Page: ${data.page}`);
 			if (data.wsUrl) console.log(`  Inspector: ${data.wsUrl}`);
 			console.log(`  Uptime: ${Math.round(data.uptime)}s`);
 			console.log(`  Scripts loaded: ${data.scriptCount}`);

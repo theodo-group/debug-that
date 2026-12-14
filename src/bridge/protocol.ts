@@ -66,3 +66,40 @@ export interface ShownBreakpoint {
 	verified: boolean;
 	message?: string;
 }
+
+// ── Between the CLI and an editor window (`dbg ide`) ─────────────────
+// A window listens on a socket of its own in getIdeSocketDir(); a request
+// and its response are each one line of JSON.
+
+/** What a window says of itself */
+export interface IdeWindowInfo {
+	/** The editor, as it names itself: "Visual Studio Code", "Cursor" */
+	editor: string;
+	/** The folders it has open, symlinks resolved */
+	folders: string[];
+	/** The agent sessions it debugs */
+	sessions: string[];
+	/** Whether it joins by itself the sessions started in its folders */
+	follow: boolean;
+}
+
+export type IdeWindowRequest = { cmd: "info" } | { cmd: "attach"; session: string };
+
+export type IdeWindowResponse = { ok: true; data?: IdeWindowInfo } | { ok: false; error: string };
+
+/**
+ * How well a window's folders fit a session's working directory: the length
+ * of the deepest folder that holds it; 1 when a folder is inside it instead
+ * (a package opened on its own, the session started at the repository's
+ * root); 0 when they have nothing to do with each other.
+ */
+export function folderFit(folders: string[], cwd: string): number {
+	const within = (dir: string, parent: string) =>
+		dir === parent || dir.startsWith(parent.endsWith("/") ? parent : `${parent}/`);
+	let fit = 0;
+	for (const folder of folders) {
+		if (within(cwd, folder)) fit = Math.max(fit, folder.length + 1);
+		else if (within(folder, cwd)) fit = Math.max(fit, 1);
+	}
+	return fit;
+}

@@ -109,6 +109,21 @@ async function startDebugging(config: Record<string, unknown>): Promise<vscode.D
 	return started;
 }
 
+/** The next debug session to start, whoever starts it */
+function nextDebugSession(): Promise<vscode.DebugSession> {
+	return new Promise((resolve, reject) => {
+		const timer = setTimeout(() => {
+			sub.dispose();
+			reject(new Error("Timed out waiting for a debug session to start"));
+		}, TIMEOUT_MS);
+		const sub = vscode.debug.onDidStartDebugSession((s) => {
+			clearTimeout(timer);
+			sub.dispose();
+			resolve(s);
+		});
+	});
+}
+
 async function stopDebugging(session: vscode.DebugSession): Promise<void> {
 	const ended = new Promise<void>((resolve) => {
 		const sub = vscode.debug.onDidTerminateDebugSession((s) => {
@@ -317,6 +332,62 @@ const scenarios: Array<[string, () => Promise<void>]> = [
 			assert.equal(session.configuration.session, agent);
 			await stopDebugging(session);
 			assert.equal((await dbgJson<{ state: string }>(agent, "status")).state, "paused");
+			await dbg(agent, "stop");
+		},
+	],
+	[
+		"follow agent: the window joins by itself a session started in its folder, and stays out once left",
+		async () => {
+			const agent = "vscode-follow";
+			const settings = vscode.workspace.getConfiguration("debug-that");
+			await dbg(agent, "stop").catch(() => {});
+			await settings.update("followAgent", true, vscode.ConfigurationTarget.Global);
+			try {
+				await step("Agent: dbg launch --brk node co-debug.js — nobody clicks anything");
+				const started = nextDebugSession();
+				await dbg(agent, "launch", "--brk", "node", fixture);
+				const session = await started;
+				assert.equal(session.configuration.session, agent);
+				await until("the agent to see the editor", async () => {
+					return (await dbgJson<{ ideConnected?: boolean }>(agent, "status")).ideConnected === true;
+				});
+				assert.match(await dbg(agent, "ide"), /sessions: vscode-follow {2}follows the agent/);
+
+				// The human walks out: the window does not walk back in by itself
+				await step("Human: disconnect — the window stays out of that session");
+				await stopDebugging(session);
+				await dbg(agent, "break", `${fixture}:5`);
+				await dbg(agent, "continue");
+				assert.equal(vscode.debug.activeDebugSession, undefined);
+				assert.equal(
+					(await dbgJson<{ ideConnected?: boolean }>(agent, "status")).ideConnected,
+					false,
+				);
+			} finally {
+				await settings.update("followAgent", false, vscode.ConfigurationTarget.Global);
+				vscode.debug.removeBreakpoints(vscode.debug.breakpoints);
+				await dbg(agent, "stop").catch(() => {});
+			}
+		},
+	],
+	[
+		"dbg ide attach: the agent brings the window in, when it does not follow",
+		async () => {
+			const agent = "vscode-ide-attach";
+			await dbg(agent, "stop").catch(() => {});
+			await dbg(agent, "launch", "--brk", "node", fixture);
+			assert.match(await dbg(agent, "ide"), /sessions: none {2}does not follow the agent/);
+
+			await step("Agent: dbg ide attach");
+			const started = nextDebugSession();
+			const said = await dbg(agent, "ide", "attach");
+			assert.match(said, /joined session "vscode-ide-attach"/);
+			const session = await started;
+			assert.equal(session.configuration.session, agent);
+			assert.match(await dbg(agent, "ide", "attach"), /is already on session "vscode-ide-attach"/);
+
+			await stopDebugging(session);
+			vscode.debug.removeBreakpoints(vscode.debug.breakpoints);
 			await dbg(agent, "stop");
 		},
 	],
