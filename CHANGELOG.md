@@ -6,6 +6,7 @@
 
 - **`dbg install` sets up your editors.** With no argument it finds the editors on the machine (VS Code, Cursor, Windsurf, VSCodium, VS Code Insiders, on the PATH or among the macOS applications) and adds the debug-that extension to each; `dbg install cursor` does one. Debug adapters stay as they were (`dbg install java`), and `dbg install --list` shows editors and adapters.
 - **`dbg uninstall`** stops every session and removes the extension from every editor and the debug adapters dbg downloaded: what to run before `npm uninstall -g debug-that`. `dbg uninstall cursor` removes one editor's extension.
+- **Chrome (attach, beta)** — `dbg attach <ws url of a page>` debugs a page of a Chrome started with `--remote-debugging-port`: breakpoints, logpoints, stepping, `vars`, `eval` and the page's console, as on Node.js. `dbg attach <port>` takes the browser's page when it has one open, and lists them with their ws urls when it has several. `attach` and `status` say which page it is, a reload keeps the breakpoints, and `dbg stop` detaches and leaves the browser running. It used to end on `CDP error (-32601): 'Debugger.setPauseOnDebuggerStatements' wasn't found`, the page taken for a Bun program, and a breakpoint hit showed as `(debugger)`. Not covered yet: starting the browser from dbg, the source maps of bundled apps (Next.js, Vite), workers and iframes of other sites, Firefox.
 
 ### Changes
 
