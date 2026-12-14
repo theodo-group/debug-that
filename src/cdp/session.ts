@@ -1265,7 +1265,7 @@ export class CdpSession extends BaseSession {
 		if (!targets.success) {
 			throw new Error(`Inspector at port ${port} answered with something other than a target list`);
 		}
-		const target = targets.data[0];
+		const target = soleTarget(targets.data, port);
 		if (!target) {
 			throw new Error(`No debug targets found at port ${port}`);
 		}
@@ -1276,13 +1276,40 @@ export class CdpSession extends BaseSession {
 	}
 }
 
+/**
+ * The target an attach by port means. A process lists itself alone; a browser
+ * lists its pages among workers and its own UI, and only a single page is
+ * what was meant without a doubt.
+ */
+function soleTarget(targets: InspectorTarget[], port: number): InspectorTarget | undefined {
+	const pages = targets.filter((t) => t.type === "page");
+	if (pages.length <= 1) return pages[0] ?? targets[0];
+	const list = pages.map(
+		(page) =>
+			`  ${JSON.stringify(page.title ?? "")}  ${page.url ?? ""}  ${page.webSocketDebuggerUrl ?? ""}`,
+	);
+	throw new UserError(
+		`The browser at port ${port} has ${pages.length} pages open:\n${list.join("\n")}`,
+		"dbg attach <ws:// URL of the page to debug>",
+	);
+}
+
 /** A logged value as the program's console prints it: a string as is, the rest as dbg shows it */
 function printedValue(value: RemoteObject): string {
 	return value.type === "string" ? String(value.value) : formatValue(value);
 }
 
 /** What an inspector's /json lists: one entry per debuggable target */
-const InspectorTargets = z.array(z.object({ webSocketDebuggerUrl: z.optional(z.string()) }));
+const InspectorTargets = z.array(
+	z.object({
+		/** "node" for a process; "page", "service_worker" and others in a browser */
+		type: z.optional(z.string()),
+		title: z.optional(z.string()),
+		url: z.optional(z.string()),
+		webSocketDebuggerUrl: z.optional(z.string()),
+	}),
+);
+type InspectorTarget = z.infer<typeof InspectorTargets>[number];
 
 function isTargetIdentity(value: unknown): value is TargetIdentity {
 	return (
