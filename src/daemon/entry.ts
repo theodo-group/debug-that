@@ -175,7 +175,7 @@ server.onRequest(async (req: DaemonRequest): Promise<DaemonResponse> => {
 		}
 
 		case "status": {
-			const ide = { dapSocket: bridge.path, ideConnected: bridge.ideConnected };
+			const ide = { dapSocket: bridge.path, ideConnected: bridge.ideConnected, cwd: process.cwd() };
 			if (!activeSession) {
 				return { ok: true, data: { session, state: "idle", uptime: 0, scriptCount: 0, ...ide } };
 			}

@@ -133,4 +133,6 @@ export interface SessionStatus {
 	dapSocket?: string;
 	/** Whether an IDE frontend is currently connected to the DAP socket. */
 	ideConnected?: boolean;
+	/** Where the session was started: an editor follows the sessions started in its folders */
+	cwd?: string;
 }

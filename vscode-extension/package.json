@@ -2,7 +2,7 @@
   "name": "debug-that",
   "displayName": "debug-that: Debug with Your Agent",
   "description": "Debug the same program as your AI agent: its breakpoints show in your editor, your steps show in its debugger.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "thomas-walter-theodo",
   "license": "MIT",
   "author": "Theodo Group",
@@ -49,6 +49,12 @@
         "title": "Debug with Agent…",
         "category": "debug-that",
         "icon": "$(debug-alt)"
+      },
+      {
+        "command": "debug-that.toggleFollow",
+        "title": "Follow Agent: On/Off",
+        "category": "debug-that",
+        "icon": "$(eye)"
       },
       {
         "command": "debug-that.openLog",
@@ -223,6 +229,11 @@
           },
           "default": [],
           "markdownDescription": "Arguments before the CLI's own, e.g. `[\"run\", \"${workspaceFolder}/src/main.ts\"]` with `bun` as the command, to run debug-that from its sources."
+        },
+        "debug-that.followAgent": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Follow agent: join by itself an agent's debug session started in a folder this window has open. Off: the session shows in the status bar, one click away. `dbg ide attach` joins either way."
         },
         "debug-that.statusBar": {
           "type": "boolean",

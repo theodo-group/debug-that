@@ -33,3 +33,11 @@ export function ensureSocketDir(): void {
 export function getDapSocketPath(session: string): string {
 	return join(getSocketDir(), `${session}.dap.sock`);
 }
+
+/**
+ * Where each editor window with the debug-that extension listens, one socket
+ * a window: how `dbg ide` finds the windows and asks one to join a session.
+ */
+export function getIdeSocketDir(): string {
+	return join(getSocketDir(), "ide");
+}

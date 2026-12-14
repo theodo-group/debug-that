@@ -4,6 +4,8 @@
 
 ### New Features
 
+- **Follow agent: the editor joins by itself.** A VS Code window open on a project joins the debug session an agent starts there, with no click: the editor shows the paused line, the variables and the agent's breakpoints as they come. A switch in the status bar ("Follow agent", on by default, the `debug-that.followAgent` setting) turns it off; a session the human disconnected from is left alone until it ends. Needs the extension 0.2.0.
+- **`dbg ide attach`** brings the editor window open on the session's folder into the session, for when the window does not follow or was disconnected; `dbg ide` lists the editor windows, their folders, the sessions they debug and whether they follow. A window can be in several sessions at once (`--session`).
 - **`dbg install` sets up your editors.** With no argument it finds the editors on the machine (VS Code, Cursor, Windsurf, VSCodium, VS Code Insiders, on the PATH or among the macOS applications) and adds the debug-that extension to each; `dbg install cursor` does one. Debug adapters stay as they were (`dbg install java`), and `dbg install --list` shows editors and adapters.
 - **`dbg uninstall`** stops every session and removes the extension from every editor and the debug adapters dbg downloaded: what to run before `npm uninstall -g debug-that`. `dbg uninstall cursor` removes one editor's extension.
 

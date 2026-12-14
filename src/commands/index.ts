@@ -6,6 +6,7 @@ import "./attach.ts";
 import "./stop.ts";
 import "./sessions.ts";
 import "./status.ts";
+import "./ide.ts";
 
 // Execution
 import "./continue.ts";
