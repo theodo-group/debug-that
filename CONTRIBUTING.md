@@ -68,18 +68,27 @@ tests/
 
 - **TypeScript strict mode** — no `any` unless absolutely necessary
 - **Biome** handles formatting and linting (tabs, double quotes, semicolons)
-- **No ANSI colors by default** — output is optimized for AI agent consumption
+- **Colors only for a human at a terminal** — on there, off through a pipe, in `--json` and for an AI agent, whose output stays plain and compact. Commands read `ctx.global.color`; they do not decide
 - **Compact output** — one entity per line where possible
 - **Error messages** should suggest the next valid command
 - Use **Bun APIs** over Node.js equivalents (WebSocket, Bun.serve, etc.)
 
+## The Architecture Diagram
+
+The README's diagram is drawn with [neodraw](https://github.com/theodo-group/neodraw). Edit `docs/architecture.neodraw`, then redraw the image:
+
+```bash
+neodraw check docs/architecture.neodraw
+neodraw export docs/architecture.neodraw --png -o docs/architecture.png
+```
+
 ## Adding a New Command
 
 1. Create `src/commands/<name>.ts`
-2. Register it with `registerCommand("name", handler)`
-3. Import it in `src/main.ts`
+2. Define it with `defineCommand({ name, description, category, positional, flags, handler })`
+3. Import it in `src/commands/index.ts`
 4. Handle the daemon request in `src/daemon/entry.ts`
-5. Add the command to help text in `src/cli/parser.ts`
+5. Give it `notes` (examples, what its one-line description cannot say): they show in `dbg <name> --help`. `dbg --help` lists the command from its definition; that help is all an agent reads, so keep it true
 
 ## Pull Requests
 
