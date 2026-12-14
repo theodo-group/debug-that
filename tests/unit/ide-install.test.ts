@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { installInEditors, uninstallFromEditors } from "../../src/ide/setup.ts";
 import type { IdeTarget } from "../../src/ide/target.ts";
-import { EXTENSION_ID, vsCodeFamily } from "../../src/ide/vscode-family.ts";
+import { EXTENSION_ID, FORMER_EXTENSION_IDS, vsCodeFamily } from "../../src/ide/vscode-family.ts";
 
 /** An editor's command line that records what it is asked and answers as told */
 function fakeCli(answers: Record<string, { exitCode: number; output: string }> = {}) {
@@ -39,8 +39,11 @@ describe("VS Code family", () => {
 		const vscode = editor("vscode", { which: () => null, appDirs: [apps], run: cli.run });
 		expect(vscode.isPresent()).toBe(true);
 		await vscode.installExtension();
-		expect(cli.calls).toEqual([
-			[join(bin, "code"), "--install-extension", EXTENSION_ID, "--force"],
+		expect(cli.calls[0]).toEqual([
+			join(bin, "code"),
+			"--install-extension",
+			EXTENSION_ID,
+			"--force",
 		]);
 	});
 
@@ -52,6 +55,37 @@ describe("VS Code family", () => {
 		const without = fakeCli({ "--list-extensions": { exitCode: 0, output: "ms-python.python\n" } });
 		expect(await editor("vscode", { which, run: withIt.run }).hasExtension()).toBe(true);
 		expect(await editor("vscode", { which, run: without.run }).hasExtension()).toBe(false);
+	});
+
+	test("installing removes the extension under its former name", async () => {
+		const [former] = FORMER_EXTENSION_IDS;
+		const cli = fakeCli({ "--list-extensions": { exitCode: 0, output: `${former}\n` } });
+		const vscode = editor("vscode", { which: () => "/bin/code", run: cli.run });
+
+		expect(await vscode.hasExtension()).toBe(true);
+		cli.calls.length = 0;
+		await vscode.installExtension();
+
+		expect(cli.calls.map((argv) => argv.slice(1))).toEqual([
+			["--install-extension", EXTENSION_ID, "--force"],
+			["--list-extensions"],
+			["--uninstall-extension", former],
+		]);
+	});
+
+	test("uninstalling removes the extension under every name the editor has", async () => {
+		const [former] = FORMER_EXTENSION_IDS;
+		const cli = fakeCli({
+			"--list-extensions": { exitCode: 0, output: `${former}\n${EXTENSION_ID}\n` },
+		});
+		const vscode = editor("vscode", { which: () => "/bin/code", run: cli.run });
+
+		await vscode.uninstallExtension();
+
+		expect(cli.calls.filter((argv) => argv[1] === "--uninstall-extension")).toEqual([
+			["/bin/code", "--uninstall-extension", EXTENSION_ID],
+			["/bin/code", "--uninstall-extension", former],
+		]);
 	});
 
 	test("a failure carries the editor's own last words", async () => {

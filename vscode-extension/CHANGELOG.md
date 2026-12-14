@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- The extension is now published by Theodo, as `theodo.debug-that`. `dbg install` (debug-that CLI 0.14.1 or later) installs it and removes the one published as `thomas-walter-theodo.debug-that`, which gets no more updates.
+
 ## 0.2.0
 
 - **Follow agent**: a window open on a project joins by itself the debug session an agent starts there. A switch in the status bar turns it off and on (`debug-that.followAgent`); a session you disconnect from is left alone until it ends.
