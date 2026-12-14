@@ -6,6 +6,7 @@
 
 - **`dbg install` sets up your editors.** With no argument it finds the editors on the machine (VS Code, Cursor, Windsurf, VSCodium, VS Code Insiders, on the PATH or among the macOS applications) and adds the debug-that extension to each; `dbg install cursor` does one. Debug adapters stay as they were (`dbg install java`), and `dbg install --list` shows editors and adapters.
 - **`dbg uninstall`** stops every session and removes the extension from every editor and the debug adapters dbg downloaded: what to run before `npm uninstall -g debug-that`. `dbg uninstall cursor` removes one editor's extension.
+- **`npm install -g debug-that` works without Bun.** dbg now comes as a standalone binary for macOS and Linux (arm64 and x64), which npm, pnpm and bun install for your platform as an optional dependency of `debug-that`. Where the binary is not installed (`--omit=optional`), dbg runs on Bun as before, and says what to install when there is neither.
 
 ### Changes
 
