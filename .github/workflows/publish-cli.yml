@@ -5,6 +5,33 @@ name: Publish CLI
 #
 #   git tag v0.13.0 && git push origin v0.13.0
 #
+# Five packages, built by `bun run build:binaries` under npm/: the dbg binary
+# of each platform (debug-that-darwin-arm64, debug-that-darwin-x64,
+# debug-that-linux-x64, debug-that-linux-arm64), then debug-that itself, which
+# depends on them. A package whose version is already on npm is skipped, so a
+# run that failed halfway can be run again.
+#
+# npm takes this workflow's own identity, no token: each package trusts this
+# repository and this file's name (npmjs.com → the package → Settings →
+# Trusted Publisher). Renaming the file breaks that.
+#
+# Once, for the platform packages: a package gets a trusted publisher only
+# after it exists, so their first publication needs a token.
+#   1. npmjs.com → Access Tokens → a granular token, read and write on all
+#      packages, that bypasses 2FA and expires in a day.
+#   2. Add it as the secret NPM_TOKEN (Settings → Secrets and variables →
+#      Actions), and push the release's tag.
+#   3. On npmjs.com, give each of the four platform packages its trusted
+#      publisher, as debug-that has: GitHub Actions, theodo-group/debug-that,
+#      workflow publish-cli.yml.
+#   4. Delete the secret and revoke the token. Without the secret the
+#      workflow publishes with its identity alone.
+# The same goes for a platform added later.
+
+on:
+#
+#   git tag v0.13.0 && git push origin v0.13.0
+#
 # npm takes this workflow's own identity, no token: the package trusts this
 # repository and this file's name (npmjs.com → debug-that → Settings →
 # Trusted Publisher). Renaming the file breaks that.
@@ -45,5 +72,29 @@ jobs:
       - run: bun run lint
       - run: bun run typecheck
       - run: bun test tests/unit/
-      - run: bun run build
-      - run: npm publish
+      - run: bun run build:binaries
+      # Do not publish what does not run: this machine's binary, installed
+      # with npm and run without bun
+      - run: sh scripts/smoke-binary.sh --no-build
+
+      - name: Publish the platform packages, then debug-that
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          # With the token when there is one (see the top of this file).
+          # Without, NODE_AUTH_TOKEN stays what setup-node made it, and npm
+          # publishes with the workflow's identity.
+          if [ -n "$NPM_TOKEN" ]; then
+            export NODE_AUTH_TOKEN="$NPM_TOKEN"
+          fi
+          # debug-that last: it is installable once its binaries are
+          for dir in $(ls -d npm/*/ | grep -v '^npm/debug-that/$') npm/debug-that/; do
+            name=$(node -p "require('./$dir/package.json').name")
+            version=$(node -p "require('./$dir/package.json').version")
+            if [ -n "$(npm view "$name@$version" version 2>/dev/null)" ]; then
+              echo "$name@$version is already published, skipped"
+              continue
+            fi
+            echo "Publishing $name@$version"
+            (cd "$dir" && npm publish --access public)
+          done

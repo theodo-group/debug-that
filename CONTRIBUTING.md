@@ -26,8 +26,16 @@ bun test             # Run all tests
 bun run lint         # Lint with Biome
 bun run format       # Auto-fix lint/format issues
 bun run typecheck    # TypeScript type checking
-bun run build        # Compile standalone binary
+bun run build        # Bundle dist/main.js, which Bun runs
+bun run build:binaries  # The bundle, a standalone binary per platform, the npm packages under npm/
+bun run test:binary  # Install this machine's binary as npm would, run it without Bun
 ```
+
+## How dbg is published
+
+`npm install -g debug-that` works without Bun: `debug-that` holds a `sh` launcher (`bin/dbg`) and lists one package per platform (`debug-that-darwin-arm64`, `debug-that-darwin-x64`, `debug-that-linux-x64`, `debug-that-linux-arm64`) as optional dependencies, each holding the binary `bun build --compile` makes for it. The launcher starts the installed one, or the bundle with Bun when there is none.
+
+`build.ts` generates all five packages under `npm/` (git-ignored), and `.github/workflows/publish-cli.yml` publishes them from there on a `v<version>` tag. The root `package.json` is not what gets published: it does not list the platform packages, so that `bun install` in a checkout does not download them.
 
 ## Project Structure
 

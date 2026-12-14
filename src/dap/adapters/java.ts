@@ -56,7 +56,9 @@ async function extractAdapterSources(installDir: string): Promise<string[]> {
 	const resolved = tarballPath.startsWith("/") ? tarballPath : join(import.meta.dir, tarballPath);
 	const srcDir = join(installDir, "src");
 	mkdirSync(srcDir, { recursive: true });
-	await $`tar xzf ${resolved} -C ${srcDir}`;
+	// Through stdin: in a compiled binary the tarball is embedded in the
+	// executable, at a path only this process can read, not tar
+	await $`tar xzf - -C ${srcDir} < ${Bun.file(resolved)}`;
 	const packageDir = join(srcDir, "com", "debugthat", "adapter");
 	return Array.from(new Bun.Glob("*.java").scanSync(packageDir)).map((f) => join(packageDir, f));
 }

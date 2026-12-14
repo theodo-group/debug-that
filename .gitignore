@@ -4,6 +4,8 @@ node_modules
 # output
 out
 /dist
+# The npm packages, binaries included (build.ts --binaries)
+/npm
 *.tgz
 
 # code coverage

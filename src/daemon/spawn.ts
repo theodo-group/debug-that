@@ -11,7 +11,7 @@ export async function spawnDaemon(
 
 	// Build the command to spawn ourselves as a daemon.
 	// process.execPath is the runtime (bun or compiled binary).
-	// process.argv[1] is the script being run (src/main.ts or undefined for compiled).
+	// process.argv[1] is the script being run (src/main.ts, or /$bunfs/root/dbg for compiled).
 	const spawnArgs: string[] = [];
 	const execPath = process.execPath;
 	const scriptPath = process.argv[1];
