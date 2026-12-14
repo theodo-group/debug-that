@@ -121,7 +121,7 @@ export function generateCommandHelp(name: string): string | null {
  * How to debug with dbg, before the list of commands: `dbg --help` is all an
  * agent reads before it starts, so this is where the method is.
  */
-const GUIDE = `dbg — debugger CLI for AI agents, and the humans working with them
+const GUIDE = `dbg — the debug-that CLI: a debugger for AI agents, and the humans working with them
 
 Usage: dbg <command> [options]
        dbg <command> --help           flags, examples and notes of one command

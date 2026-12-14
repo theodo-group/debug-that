@@ -15,7 +15,7 @@ dbg install               # optional: adds the extension to the editors it finds
 
 Then tell your agent: *"use `dbg` to find why the total is wrong"*. It reads `dbg --help` and goes on from there; nothing is installed into the agent.
 
-No Bun or Node.js needed to run it. To remove everything: `dbg uninstall`, then `npm uninstall -g debug-that`.
+The package is `debug-that`; the command it installs is `dbg` (`debug-that` runs the same thing). `dbg` on npm is another project.
 
 ## Debug together, in your editor
 
