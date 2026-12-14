@@ -95,6 +95,10 @@ export class BunDialect implements InspectorDialect {
 		await this.jsc.send("Debugger.setPauseOnDebuggerStatements", { enabled: true });
 	}
 
+	async page(): Promise<null> {
+		return null;
+	}
+
 	/**
 	 * Bun is told to open its inspector through its environment, which a
 	 * child process inherits: a Bun child would claim the same socket, fail,

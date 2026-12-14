@@ -15,6 +15,8 @@ defineCommand({
 		"  dbg attach <pid> --runtime lldb            the native side (C++) of any process",
 		"  dbg attach ws://localhost:6499/app         Bun, started with BUN_INSPECT='ws://localhost:6499/app?break=1'",
 		"                                             (?break=1 holds it until dbg attaches, then pauses on its first statement)",
+		"  dbg attach 9222                            a Chrome page (beta): Chrome started with --remote-debugging-port=9222",
+		"                                             --user-data-dir=<dir>; with several pages open, the ws:// URL of one",
 		"  dbg attach 5679 --runtime python           a program started with python3 -m debugpy --listen 5679 --wait-for-client app.py",
 		"",
 		"Python over a port needs --runtime python, and absolute paths in dbg break. debugpy takes its first connection as",
@@ -63,6 +65,8 @@ defineCommand({
 			console.log(`Session "${session}" attached`);
 			console.log(`Connected to ${data.wsUrl}`);
 			if (data.target) console.log(`Target: pid ${data.target.pid}  ${data.target.command}`);
+			if (data.page)
+				console.log(`Target: page ${data.page.url}  ${JSON.stringify(data.page.title)}`);
 		}
 
 		return 0;
