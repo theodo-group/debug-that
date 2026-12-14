@@ -57,6 +57,7 @@ import "./symbols.ts";
 
 // Setup
 import "./install.ts";
+import "./uninstall.ts";
 
 // Diagnostics
 import "./logs.ts";

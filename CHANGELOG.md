@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### New Features
+
+- **`dbg install` sets up your editors.** With no argument it finds the editors on the machine (VS Code, Cursor, Windsurf, VSCodium, VS Code Insiders, on the PATH or among the macOS applications) and adds the debug-that extension to each; `dbg install cursor` does one. Debug adapters stay as they were (`dbg install java`), and `dbg install --list` shows editors and adapters.
+- **`dbg uninstall`** stops every session and removes the extension from every editor and the debug adapters dbg downloaded: what to run before `npm uninstall -g debug-that`. `dbg uninstall cursor` removes one editor's extension.
+
 ### Changes
 
 - **`dbg --help` is the whole guide, and the skill is gone.** The help opens with how to debug (the loop, the `@refs`, a dozen examples) before the list of commands, and `dbg <command> --help` carries each command's examples and notes: what the `SKILL.md` said, in the CLI, at the version installed. Tell an agent to use `dbg` and it reads `dbg --help`; nothing is installed into the agent. `--help-agent` is removed, and so is the skill in this repository: a copy installed earlier with `npx skills add` no longer follows the CLI and can be deleted.

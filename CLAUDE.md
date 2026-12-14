@@ -39,6 +39,9 @@ src/
   dap/          # Debug Adapter Protocol (LLDB, Python, etc.)
     session.ts    # DapSession (extends BaseSession)
     client.ts     # DapClient stdin/stdout wrapper
+  ide/          # Editors dbg installs its extension into (`dbg install`)
+    target.ts     # IdeTarget: one implementation per kind of editor
+    vscode-family.ts # VS Code, Cursor, Windsurf...: same extension, another command line
   refs/         # @ref system (mapping short refs to V8 IDs)
   formatter/    # Output formatting (variables, source, stack traces)
   commands/     # Command implementations (break, step, eval, etc.)
