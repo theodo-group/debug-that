@@ -10,7 +10,7 @@ A debugger CLI for AI agents, and for the humans working with them. Your agent s
 
 ```bash
 npm install -g debug-that
-dbg install               # optional: adds the extension to the editors it finds (VS Code, Cursor, Windsurf)
+dbg install               # optional: adds the extension to VS Code (Cursor and Windsurf: soon)
 ```
 
 Then tell your agent: *"use `dbg` to find why the total is wrong"*. It reads `dbg --help` and goes on from there; nothing is installed into the agent.
