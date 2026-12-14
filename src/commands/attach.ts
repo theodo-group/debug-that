@@ -63,6 +63,8 @@ defineCommand({
 			console.log(`Session "${session}" attached`);
 			console.log(`Connected to ${data.wsUrl}`);
 			if (data.target) console.log(`Target: pid ${data.target.pid}  ${data.target.command}`);
+			if (data.page)
+				console.log(`Target: page ${data.page.url}  ${JSON.stringify(data.page.title)}`);
 		}
 
 		return 0;

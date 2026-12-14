@@ -41,7 +41,7 @@ import { SourceMapResolver } from "../sourcemap/resolver.ts";
 import { UserError } from "../util/user-error.ts";
 import { inspectorPortOf } from "./attach-pid.ts";
 import { type CdpClient, ConnectionClosedError } from "./client.ts";
-import type { ConnectIntent, InspectorDialect, RuntimeName } from "./dialect.ts";
+import type { ConnectIntent, InspectorDialect, PageIdentity, RuntimeName } from "./dialect.ts";
 import { openInspector } from "./dialects/index.ts";
 import { type Evaluated, evaluateValue } from "./evaluate.ts";
 import { ExitStop } from "./exit-stop.ts";
@@ -106,6 +106,8 @@ export class CdpSession extends BaseSession {
 	wsUrl: string | null = null;
 	/** Who answered at wsUrl: the process dbg launched, or the one an attach reached */
 	targetIdentity: TargetIdentity | null = null;
+	/** The page attached to, when the target is one and not a process */
+	private page: PageIdentity | null = null;
 	onProcessExit: Set<() => void> = new Set();
 	blackboxPatterns: string[] = [];
 	disabledBreakpoints: Map<string, DisabledBreakpoint> = new Map();
@@ -236,7 +238,7 @@ export class CdpSession extends BaseSession {
 		this.pending = new PendingBreakpoints(this, this.log);
 	}
 
-	get runtime(): "node" | "bun" | "unknown" {
+	get runtime(): RuntimeName | "unknown" {
 		return this._dialect?.name ?? this.runtimeHint ?? "unknown";
 	}
 
@@ -322,10 +324,11 @@ export class CdpSession extends BaseSession {
 		this.wsUrl = wsUrl;
 		await this.connect(wsUrl, this.runtimeHint, { mode: "attach" });
 		this.targetIdentity = await this.identifyTarget();
+		this.page = await this.dialect.page().catch(() => null);
 		await this.changingBreakpoints(() => this.functionBreakpoints.adoptLeftovers());
 
 		this.events.emit("started", undefined);
-		return { wsUrl, target: this.targetIdentity ?? undefined };
+		return { wsUrl, target: this.targetIdentity ?? undefined, page: this.page ?? undefined };
 	}
 
 	/** Any process can hold a port, including a stale one; only the target can say who it is. */
@@ -347,6 +350,8 @@ export class CdpSession extends BaseSession {
 			status.pid = this.targetIdentity.pid;
 			status.command = this.targetIdentity.command;
 		}
+
+		if (this.page) status.page = this.page.url;
 
 		if (this.wsUrl) {
 			status.wsUrl = this.wsUrl;
@@ -412,6 +417,7 @@ export class CdpSession extends BaseSession {
 		this._notifyStateWaiters();
 		this.wsUrl = null;
 		this.targetIdentity = null;
+		this.page = null;
 		this.scripts.clear();
 		this.pending.reset();
 		this.stopRequested = null;
