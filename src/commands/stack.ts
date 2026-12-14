@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { defineCommand } from "../cli/command.ts";
 import { daemonRequest } from "../daemon/client.ts";
-import { shouldEnableColor } from "../formatter/color.ts";
+
 import { formatStack } from "../formatter/stack.ts";
 
 defineCommand({
@@ -35,7 +35,7 @@ defineCommand({
 
 		console.log(
 			formatStack(data, {
-				color: shouldEnableColor(ctx.global.color),
+				color: ctx.global.color,
 				verbose: ctx.global.verbose,
 			}),
 		);

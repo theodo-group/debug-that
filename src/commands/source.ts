@@ -2,7 +2,7 @@ import { z } from "zod";
 import { defineCommand } from "../cli/command.ts";
 import { parseFileLineColumn } from "../cli/parse-target.ts";
 import { daemonRequest } from "../daemon/client.ts";
-import { detectLanguage, shouldEnableColor } from "../formatter/color.ts";
+import { detectLanguage } from "../formatter/color.ts";
 import { shortPath } from "../formatter/path.ts";
 import type { SourceLine } from "../formatter/source.ts";
 import { cutHint, formatSource } from "../formatter/source.ts";
@@ -11,6 +11,9 @@ defineCommand({
 	name: "source",
 	description: "Show source code",
 	usage: "source [<file>:<line>[:<column>]] [--lines N] [--width N]",
+	notes: [
+		"A search result's file:line:col pastes in as is. Minified code: --width N shows N characters around the column.",
+	],
 	category: "inspection",
 	positional: {
 		kind: "joined",
@@ -54,7 +57,7 @@ defineCommand({
 			return 0;
 		}
 
-		const color = shouldEnableColor(ctx.global.color);
+		const color = ctx.global.color;
 		console.log(`Source: ${shortPath(data.url)}`);
 		const sourceLines: SourceLine[] = data.lines.map((l) => ({
 			lineNumber: l.line,

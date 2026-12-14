@@ -8,6 +8,19 @@ defineCommand({
 	description: "Attach to running process",
 	usage: "attach <pid|port|host:port|ws-url>",
 
+	notes: [
+		"Examples:",
+		"  dbg attach 9229                            a process started with node --inspect or bun --inspect",
+		"  dbg attach <pid>                           a running process, no flag needed: Node.js, Python, or native through LLDB",
+		"  dbg attach <pid> --runtime lldb            the native side (C++) of any process",
+		"  dbg attach ws://localhost:6499/app         Bun, started with BUN_INSPECT='ws://localhost:6499/app?break=1'",
+		"                                             (?break=1 holds it until dbg attaches, then pauses on its first statement)",
+		"  dbg attach 5679 --runtime python           a program started with python3 -m debugpy --listen 5679 --wait-for-client app.py",
+		"",
+		"Python over a port needs --runtime python, and absolute paths in dbg break. debugpy takes its first connection as",
+		"the client: do not probe the port, attach once it has printed its banner.",
+		"dbg stop detaches and leaves an attached program running.",
+	],
 	category: "session",
 	positional: {
 		kind: "required",

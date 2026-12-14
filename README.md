@@ -33,9 +33,7 @@ Requires [Bun](https://bun.sh).
 bun install --global debug-that
 ```
 
-```bash
-npx skills add theodo-group/debug-that
-```
+Then tell your agent to use it: *"use `dbg` to debug this"*. `dbg --help` is all it needs to read.
 
 ## Example
 ```bash
@@ -204,8 +202,7 @@ Diagnostics:
 Global flags:
   --session NAME                   Target session (default: "default")
   --json                           JSON output
-  --color                          ANSI colors
-  --help-agent                     LLM reference card
+  --color, --no-color              Colors on or off (default: on in a terminal)
   --help                           Show this help
   --version                        Show version
 ```

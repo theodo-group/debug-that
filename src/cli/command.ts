@@ -85,6 +85,11 @@ export interface CommandSpec<
 	name: string;
 	description: string;
 	usage?: string;
+	/**
+	 * What `dbg <name> --help` says beyond the flags: examples, and what the
+	 * command does that its one-line description cannot say. One line each.
+	 */
+	notes?: string[];
 	category: CommandCategory;
 	positional: P;
 	flags: F;

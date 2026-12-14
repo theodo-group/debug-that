@@ -1,5 +1,7 @@
 // ANSI 16-color utilities and regex-based syntax highlighter
 
+import { runningUnderAgent } from "../util/agent-env.ts";
+
 // ── ANSI escape codes (16 colors) ──────────────────────────────────────────
 
 const ESC = "\x1b[";
@@ -38,21 +40,36 @@ export function colorize(enabled: boolean): Colorizer {
 	return (text, color) => `${CODES[color]}${text}${RESET}`;
 }
 
-/** Detect whether color should be enabled based on env + explicit flag */
-export function shouldEnableColor(explicitFlag: boolean): boolean {
-	// Explicit --color always wins
-	if (explicitFlag) return true;
+/** What decides on colors besides the flag: read from the process unless given */
+export interface ColorContext {
+	env?: Record<string, string | undefined>;
+	/** Whether the output goes to a terminal */
+	isTTY?: boolean;
+	/** JSON output is for a program to read */
+	json?: boolean;
+}
 
-	// NO_COLOR spec: https://no-color.org/
-	if (process.env.NO_COLOR !== undefined) return false;
+/**
+ * Whether output is colored. Colors are for a human reading a terminal: on
+ * there, off everywhere else (a pipe, a file, an AI agent, JSON).
+ *
+ * In order: `--color` / `--no-color`, JSON output, NO_COLOR, FORCE_COLOR and
+ * DBG_COLOR, a terminal that cannot show them, an agent, and at last whether
+ * the output is a terminal at all.
+ */
+export function shouldEnableColor(flag: boolean | undefined, context: ColorContext = {}): boolean {
+	if (flag !== undefined) return flag;
+	if (context.json) return false;
 
-	// FORCE_COLOR always enables
-	if (process.env.FORCE_COLOR !== undefined) return true;
+	const env = context.env ?? process.env;
+	// https://no-color.org: present and not empty
+	if (env.NO_COLOR) return false;
+	const forced = env.DBG_COLOR ?? env.FORCE_COLOR;
+	if (forced !== undefined) return forced !== "0" && forced !== "false";
 
-	// DBG_COLOR env var
-	if (process.env.DBG_COLOR === "1" || process.env.DBG_COLOR === "true") return true;
-
-	return false;
+	if (env.TERM === "dumb") return false;
+	if (runningUnderAgent(env)) return false;
+	return context.isTTY ?? process.stdout.isTTY === true;
 }
 
 // ── Regex-based syntax highlighter ─────────────────────────────────────────

@@ -1,9 +1,9 @@
 export interface GlobalFlags {
 	session: string;
 	json: boolean;
+	/** Whether output is colored: the flag, the environment and the terminal, already weighed */
 	color: boolean;
 	verbose: boolean;
-	helpAgent: boolean;
 	help: boolean;
 	version: boolean;
 }

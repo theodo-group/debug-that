@@ -8,6 +8,11 @@ defineCommand({
 	name: "sourcemap",
 	description: "Show source map info",
 	usage: "sourcemap [script] [--map <file>] [--pretty]",
+	notes: [
+		"  dbg sourcemap <script> --pretty        show a minified script formatted from now on; positions and breakpoints translate",
+		"  dbg sourcemap <script> --map <file>    pair the script with a map file, re-read as it changes",
+		"  dbg sourcemap --disable                show compiled code everywhere",
+	],
 	category: "sourcemaps",
 	positional: { kind: "joined", name: "file" },
 	flags: z.object({

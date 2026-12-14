@@ -5,6 +5,7 @@ import { daemonRequest } from "../daemon/client.ts";
 defineCommand({
 	name: "props",
 	description: "Expand object properties",
+	notes: ["  dbg props @v1 --depth 3    expand nested objects three levels down"],
 	category: "inspection",
 	usage: "props <@ref>",
 	positional: { kind: "required", name: "ref", description: "@ref to expand" },

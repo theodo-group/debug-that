@@ -6,6 +6,10 @@ defineCommand({
 	name: "hotpatch",
 	description: "Live-edit script source",
 	usage: "hotpatch <file> [--dry-run]",
+	notes: [
+		"JS/TS only. Reads the file from disk: edit the file first, then dbg hotpatch <file>, then dbg continue to verify.",
+		"--dry-run says whether the change can be applied, without applying it.",
+	],
 	category: "mutation",
 	positional: { kind: "required", name: "file", description: "File to patch" },
 	flags: z.object({

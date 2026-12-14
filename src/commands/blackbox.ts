@@ -5,6 +5,7 @@ import { daemonRequest } from "../daemon/client.ts";
 defineCommand({
 	name: "blackbox",
 	description: "Skip stepping into matching scripts",
+	notes: ['  dbg blackbox "node_modules/**"    stepping no longer goes into dependencies'],
 	category: "blackboxing",
 	positional: { kind: "variadic", name: "pattern", required: true },
 	flags: z.object({}),
