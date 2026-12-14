@@ -646,9 +646,16 @@ footer {
     <p class="hero-sub animate delay-3">Fast, token-efficient, no fluff. Real debugging for agents — variables, stack, breakpoints — via short <code style="color:var(--purple);font-family:var(--mono)">@ref</code> handles.</p>
 
     <div class="animate delay-3" style="margin-bottom: var(--space-md); display: flex; flex-direction: column; align-items: center; gap: 0.5rem;">
-      <div class="install-bar" onclick="copyInstall(this, 'bun install --global debug-that')" title="Click to copy">
+      <div class="install-bar" onclick="copyInstall(this, 'npm install -g debug-that')" title="Click to copy">
         <span class="install-bar-prefix">$</span>
-        <code>bun install --global debug-that</code>
+        <code>npm install -g debug-that</code>
+        <span class="install-bar-copy">
+          <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+        </span>
+      </div>
+      <div class="install-bar" onclick="copyInstall(this, 'dbg install')" title="Click to copy — adds the extension to your editors (optional)">
+        <span class="install-bar-prefix">$</span>
+        <code>dbg install</code>
         <span class="install-bar-copy">
           <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
         </span>
@@ -807,6 +814,18 @@ footer {
         <span class="runtime-badge supported">Supported</span>
         <div style="font-family:var(--mono);font-size:0.7rem;color:var(--text-dim);margin-top:0.5rem;">DAP (debugpy)</div>
       </div>
+      <div class="runtime-card">
+        <div class="runtime-name">Java</div>
+        <div class="runtime-lang">Java</div>
+        <span class="runtime-badge supported">Supported</span>
+        <div style="font-family:var(--mono);font-size:0.7rem;color:var(--text-dim);margin-top:0.5rem;">DAP (JDWP)</div>
+      </div>
+      <div class="runtime-card">
+        <div class="runtime-name">Chrome</div>
+        <div class="runtime-lang">Web pages (attach)</div>
+        <span class="runtime-badge supported">Beta</span>
+        <div style="font-family:var(--mono);font-size:0.7rem;color:var(--text-dim);margin-top:0.5rem;">V8 Inspector (CDP)</div>
+      </div>
       <div class="runtime-card planned">
         <div class="runtime-name">Deno</div>
         <div class="runtime-lang">JavaScript / TypeScript</div>
@@ -818,8 +837,8 @@ footer {
         <span class="runtime-badge planned">Planned</span>
       </div>
       <div class="runtime-card planned">
-        <div class="runtime-name">Java</div>
-        <div class="runtime-lang">Java / Kotlin (JDWP)</div>
+        <div class="runtime-name">Firefox</div>
+        <div class="runtime-lang">JavaScript / TypeScript</div>
         <span class="runtime-badge planned">Planned</span>
       </div>
     </div>

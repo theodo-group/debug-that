@@ -3,7 +3,7 @@ name: Publish CLI
 # Publishes debug-that to npm from a tag `v<version>` that matches the
 # version in package.json:
 #
-#   git tag v0.13.0 && git push origin v0.13.0
+#   git tag v0.14.0 && git push origin v0.14.0
 #
 # Five packages, built by `bun run build:binaries` under npm/: the dbg binary
 # of each platform (debug-that-darwin-arm64, debug-that-darwin-x64,
@@ -27,14 +27,6 @@ name: Publish CLI
 #   4. Delete the secret and revoke the token. Without the secret the
 #      workflow publishes with its identity alone.
 # The same goes for a platform added later.
-
-on:
-#
-#   git tag v0.13.0 && git push origin v0.13.0
-#
-# npm takes this workflow's own identity, no token: the package trusts this
-# repository and this file's name (npmjs.com → debug-that → Settings →
-# Trusted Publisher). Renaming the file breaks that.
 
 on:
   push:

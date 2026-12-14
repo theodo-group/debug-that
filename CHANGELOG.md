@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.0
 
 ### New Features
 
@@ -12,6 +12,8 @@
 - **`npm install -g debug-that` works without Bun.** dbg now comes as a standalone binary for macOS and Linux (arm64 and x64), which npm, pnpm and bun install for your platform as an optional dependency of `debug-that`. Where the binary is not installed (`--omit=optional`), dbg runs on Bun as before, and says what to install when there is neither.
 
 ### Changes
+
+- **A README that fits on a screen**: install, the editor, one example, the runtimes on a line, the architecture as a diagram (`docs/architecture.neodraw`). The commands are in `dbg --help`; what dbg puts in the debugged process moved to `docs/`.
 
 - **`dbg --help` is the whole guide, and the skill is gone.** The help opens with how to debug (the loop, the `@refs`, a dozen examples) before the list of commands, and `dbg <command> --help` carries each command's examples and notes: what the `SKILL.md` said, in the CLI, at the version installed. Tell an agent to use `dbg` and it reads `dbg --help`; nothing is installed into the agent. `--help-agent` is removed, and so is the skill in this repository: a copy installed earlier with `npx skills add` no longer follows the CLI and can be deleted.
 - **Colors in a terminal.** Output is colored when a human reads it in a terminal, and plain through a pipe, in `--json`, and for an AI agent (Claude Code, Cursor, Codex, Copilot, opencode, Gemini CLI and any harness that sets `AI_AGENT`). `--color` and `--no-color` decide either way; `NO_COLOR`, `FORCE_COLOR` and `DBG_COLOR` are honored.
