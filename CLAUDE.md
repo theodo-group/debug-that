@@ -67,7 +67,8 @@ vscode-extension/ # VS Code extension (own package.json): connects VS Code to th
 
 ## Guidelines
 - Use Bun APIs over Node.js equivalents (WebSocket, Bun.serve, Bun.$, etc.)
-- No ANSI colors by default (token efficiency for AI agents)
+- Colors are for a human at a terminal: on there, off for a pipe or an AI agent (token efficiency). Commands read `ctx.global.color`, decided once by the parser (`shouldEnableColor()`, `runningUnderAgent()`)
+- `dbg --help` is the only prompt an agent gets (no skill is shipped): the guide at its top (`src/cli/help.ts`) and each command's `notes` (`dbg <command> --help`) carry how to debug, so keep them true when a command changes
 - Every error should suggest the next valid command
 - Keep output compact — one entity per line where possible
 - Use @refs for all inspectable entities in output
@@ -76,5 +77,5 @@ vscode-extension/ # VS Code extension (own package.json): connects VS Code to th
 - Use `escapeRegex()` from `src/util/escape-regex.ts` for CDP urlRegex patterns
 - Use `formatTimestamp()` from `src/formatter/timestamp.ts` for time display
 - Import timeout/limit values from `src/constants.ts` — do not hardcode magic numbers
-- Adding a command: create `src/commands/<name>.ts`, register in `src/main.ts`, handle in `src/daemon/entry.ts`, add to help in `src/cli/parser.ts`
+- Adding a command: create `src/commands/<name>.ts`, register in `src/main.ts`, handle in `src/daemon/entry.ts`, it appears in `dbg --help` from its definition (give it `notes` for `dbg <name> --help`)
 - Session state changes an IDE should see go through `session.events` (pauses once the stack is readable, breakpoint changes via `notifyBreakpointsChanged()`); inspection for an IDE passes its own `refs` (`RefScope`) so the agent's @refs stay valid; who set a breakpoint is the session's to record (`owner`), not an observer's

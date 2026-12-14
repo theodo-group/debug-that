@@ -6,6 +6,16 @@ import { daemonRequest } from "../daemon/client.ts";
 defineCommand({
 	name: "eval",
 	description: "Evaluate expression",
+	notes: [
+		"Examples:",
+		'  dbg eval "x + 1"',
+		'  dbg eval --frame @f1 "this"                in the caller\'s frame',
+		'  dbg eval "JSON.stringify(req.body)" --out /tmp/body.json   the whole value (output is otherwise cut at 80 chars)',
+		"",
+		"Works while the program runs too, in the global scope; only --frame needs a pause.",
+		"JS/TS: await and --await work, but promises settle only while the program runs: paused, you get a value that had",
+		'settled already, else an explanation. In ES modules require is undefined: use process.getBuiltinModule("node:fs").',
+	],
 	category: "inspection",
 	positional: { kind: "joined", name: "expression", required: true },
 	flags: z.object({

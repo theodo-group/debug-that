@@ -6,6 +6,7 @@ import { shortPath } from "../formatter/path.ts";
 defineCommand({
 	name: "search",
 	description: "Search loaded scripts",
+	notes: ["Minified code: --width N windows each match to N characters."],
 	category: "inspection",
 	positional: { kind: "joined", name: "query", required: true },
 	flags: z.object({

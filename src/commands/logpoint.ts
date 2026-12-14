@@ -10,6 +10,14 @@ defineCommand({
 	name: "logpoint",
 	description: "Set logpoint",
 	usage: "logpoint <file>:<line> | fn:<function> <tpl>",
+	notes: [
+		"Examples:",
+		"  dbg logpoint src/auth.ts:20 '\"login attempt:\", username'    the arguments of a console.log",
+		"  dbg logpoint src/auth.ts:45 '\"auth result:\", result.ok, result'",
+		"  dbg logpoint fn:service.ping '\"ping\", label'                 each call of a function",
+		"",
+		"Logpoints never pause and never print into the program's own output: read them with dbg console.",
+	],
 	category: "breakpoints",
 	positional: { kind: "required", name: "target", description: "file:line" },
 	flags: z.object({

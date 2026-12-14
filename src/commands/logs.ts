@@ -11,7 +11,7 @@ import {
 import { z } from "zod";
 import { defineCommand } from "../cli/command.ts";
 import { getLogPath } from "../daemon/paths.ts";
-import { shouldEnableColor } from "../formatter/color.ts";
+
 import {
 	formatLogEntry,
 	type LogEntry,
@@ -67,7 +67,7 @@ defineCommand({
 		}
 
 		const isJson = ctx.global.json;
-		const colors = shouldEnableColor(ctx.global.color);
+		const colors = ctx.global.color;
 		const src = ctx.flags.src;
 		const levelName = ctx.flags.level?.toLowerCase() as LogLevelName | undefined;
 		const minLevel = levelName && levelName in LogLevel ? LogLevel[levelName] : undefined;

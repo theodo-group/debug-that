@@ -2,7 +2,7 @@ import { z } from "zod";
 import { defineCommand } from "../cli/command.ts";
 import { daemonRequest } from "../daemon/client.ts";
 import { PENDING_NOTE } from "../formatter/breakpoint.ts";
-import { colorize, shouldEnableColor } from "../formatter/color.ts";
+import { colorize } from "../formatter/color.ts";
 import { formatLocation } from "../formatter/path.ts";
 
 defineCommand({
@@ -18,7 +18,7 @@ defineCommand({
 		if (ctx.global.json) {
 			console.log(JSON.stringify(data, null, 2));
 		} else {
-			const cc = colorize(shouldEnableColor(ctx.global.color));
+			const cc = colorize(ctx.global.color);
 			if (data.length === 0) {
 				console.log("No breakpoints or logpoints set");
 			} else {

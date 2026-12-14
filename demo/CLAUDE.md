@@ -8,7 +8,7 @@ You are being recorded. Be concise — short sentences, no filler. Every action 
 - Do NOT read the source files. Go straight to debugging.
 - Do NOT explain what dbg is — just use it.
 - Keep all text output to ONE short sentence per thought.
-- Use the /debug-that skill for all debugging commands.
+- Use the `dbg` CLI for all debugging commands (`dbg --help` says how).
 
 ## Debugging flow
 

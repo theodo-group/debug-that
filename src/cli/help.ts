@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import { type Colorizer, colorize } from "../formatter/color.ts";
 import { type CommandCategory, commandDefs, type PositionalSpec } from "./command.ts";
 import { getMeta, isBooleanSchema } from "./schema-utils.ts";
 
@@ -102,24 +103,69 @@ export function generateCommandHelp(name: string): string | null {
 	const spec = commandDefs.get(name);
 	if (!spec) return null;
 
-	const usage = spec.usage ?? `dbg ${spec.name}${positionalUsage(spec.positional)}`;
-	let out = `${spec.description}\n\nUsage: ${usage}\n`;
+	const usage = spec.usage ?? `${spec.name}${positionalUsage(spec.positional)}`;
+	let out = `${spec.description}\n\nUsage: dbg ${usage}\n`;
 
 	const shape = spec.flags.shape;
 	if (Object.keys(shape).length > 0) {
 		out += `\nFlags:\n${flagUsage(shape as Record<string, z.ZodType>)}\n`;
 	}
+	if (spec.notes && spec.notes.length > 0) {
+		out += `\n${spec.notes.join("\n")}\n`;
+	}
 
 	return out;
 }
 
-export function printHelp(): void {
-	const lines: string[] = [
-		"dbg — Debugger CLI for AI agents",
-		"",
-		"Usage: dbg <command> [options]",
-		"",
-	];
+/**
+ * How to debug with dbg, before the list of commands: `dbg --help` is all an
+ * agent reads before it starts, so this is where the method is.
+ */
+const GUIDE = `dbg — debugger CLI for AI agents, and the humans working with them
+
+Usage: dbg <command> [options]
+       dbg <command> --help           flags, examples and notes of one command
+
+Debug loop:
+  dbg launch --brk node app.js        # start paused on the first line (also: bun, tsx, python3,
+                                      #   --runtime lldb ./program, --runtime java)
+  dbg break src/file.ts:42            # set breakpoints where the bug may be
+  dbg continue --wait 30              # run to the next pause or the exit; prints the state
+  dbg vars; dbg eval <expr>; dbg props @v1    # look: locals, an expression, inside an object
+  dbg step over                       # advance (into, out); prints the new state
+  dbg stop                            # end the program and the session
+
+Refs: every output names what it shows. Pass the names back, not long ids.
+  @v1..  variables     dbg props @v1; dbg set @v2 true      (new at each pause)
+  @f0..  stack frames  dbg eval --frame @f1 "this"          (new at each pause)
+  BP#1.. breakpoints, LP#1.. logpoints: dbg break-rm BP#1   (until removed)
+
+Examples:
+  dbg launch --brk tsx src/app.ts && dbg break src/app.ts:19 && dbg continue --wait 30
+                                      # the session lives in a daemon: chain commands with &&
+  dbg break src/api.ts:60 --condition "!user"
+  dbg logpoint src/auth.ts:20 '"login:", username' && dbg continue && dbg console
+                                      # trace without pausing; read the trace with dbg console
+  dbg catch uncaught && dbg continue --wait 60     # stop where it throws
+  dbg attach 9229                     # a process started with --inspect; or dbg attach <pid>
+  dbg state -c                        # source only (-v locals, -s stack): fewer tokens
+  dbg eval "JSON.stringify(req.body)" --out /tmp/body.json    # the whole value, to a file
+  dbg hotpatch src/utils.js           # JS/TS: apply the edited file without a restart
+  dbg --session api launch node api.js             # several programs: one session each
+
+With a human in VS Code (the debug-that extension), on the same session:
+  dbg status                          # says "IDE: connected" once they joined
+  dbg break-ls                        # theirs are marked (set in the IDE): leave them alone
+  dbg state                           # they can step too: check where the program is first`;
+
+/**
+ * `dbg --help`: the guide, then every command with its flags. The same for a
+ * human and for an agent, which runs on from here without another call.
+ */
+export function generateHelp(options: { color?: boolean } = {}): string {
+	const cc = colorize(options.color ?? false);
+	const lines: string[] = GUIDE.split("\n").map((line) => paintGuideLine(line, cc));
+	lines.push("");
 
 	const usageOf = (cmd: { name: string; usage?: string; positional: PositionalSpec }) =>
 		cmd.usage ?? `${cmd.name}${positionalUsage(cmd.positional)}`;
@@ -129,14 +175,16 @@ export function printHelp(): void {
 	for (const { category, label } of CATEGORY_ORDER) {
 		const cmds = [...commandDefs.values()].filter((s) => s.category === category);
 		if (cmds.length === 0) continue;
-		lines.push(`${label}:`);
+		lines.push(cc(`${label}:`, "bold"));
 		for (const cmd of cmds) {
 			const usage = usageOf(cmd);
 			if (usage.length > column - 2) {
-				lines.push(`  ${usage}`);
+				lines.push(`  ${paintUsage(usage, cc)}`);
 				lines.push(`  ${"".padEnd(column)}${cmd.description}`);
 			} else {
-				lines.push(`  ${usage.padEnd(column)}${cmd.description}`);
+				lines.push(
+					`  ${paintUsage(usage, cc)}${"".padEnd(column - usage.length)}${cmd.description}`,
+				);
 			}
 
 			// Auto-generate flag summary from Zod schema
@@ -145,103 +193,46 @@ export function printHelp(): void {
 			if (keys.length > 0) {
 				const summary = flagSummary(shape as Record<string, z.ZodType>, usage);
 				if (summary) {
-					lines.push(`    ${summary}`);
+					lines.push(`    ${cc(summary, "gray")}`);
 				}
 			}
 		}
 		lines.push("");
 	}
 
-	lines.push(
-		"Global flags:",
-		'  --session NAME                   Target session (default: "default")',
-		"  --json                           JSON output",
-		"  --color                          ANSI colors",
-		"  --help-agent                     LLM reference card",
-		"  --help                           Show this help",
-		"  --version                        Show version",
-	);
+	lines.push(cc("Global flags:", "bold"));
+	for (const [flag, description] of GLOBAL_FLAG_HELP) {
+		lines.push(`  ${cc(flag.padEnd(column), "cyan")}${description}`);
+	}
 
-	console.log(lines.join("\n"));
+	return lines.join("\n");
 }
 
-export function printHelpAgent(): void {
-	console.log(`dbg — Debugger CLI for AI agents
+const GLOBAL_FLAG_HELP: [string, string][] = [
+	["--session NAME", 'Target session (default: "default")'],
+	["--json", "JSON output"],
+	[
+		"--color, --no-color",
+		"Colors on or off (default: on in a terminal, off for a pipe or an agent)",
+	],
+	["--help", "Show this help; after a command, that command's"],
+	["--version", "Show version"],
+];
 
-CORE LOOP:
-  1. dbg launch --brk "node app.js"    → pauses at first line, returns state
-  2. dbg break src/file.ts:42          → set breakpoint
-  3. dbg continue --wait 30            → run until the next pause or exit (≤30s), returns state
-  4. Inspect: dbg vars, dbg eval, dbg props @v1
-  5. Mutate/fix: dbg set @v1 value, dbg hotpatch src/file.ts
-  6. Repeat from 3
+/** A line of the guide: its section titles, commands and comments each in their color */
+function paintGuideLine(line: string, cc: Colorizer): string {
+	if (/^\S.*:$/.test(line) || line.startsWith("Refs:")) {
+		const colon = line.indexOf(":");
+		return cc(line.slice(0, colon + 1), "bold") + line.slice(colon + 1);
+	}
+	const comment = line.indexOf("  # ");
+	if (comment === -1) return line;
+	return line.slice(0, comment) + cc(line.slice(comment), "gray");
+}
 
-REFS: Every output assigns @refs. Use them everywhere:
-  @v1..@vN  variables    |  dbg props @v1, dbg set @v2 true
-  @f0..@fN  stack frames |  dbg eval --frame @f1
-  BP#1..N   breakpoints  |  dbg break-rm BP#1, dbg break-toggle BP#1
-
-EXECUTION (all return state automatically):
-  dbg continue              Resume; shows a pause that comes within 0.5s, else running
-  dbg continue --wait N     Resume and wait up to N seconds for the next pause or exit (while running: just waits)
-  dbg step [over|into|out] [--wait N]  Step one statement; --wait N for a step that runs long (an await)
-  dbg run-to file:line      Continue to location
-  dbg pause                 Interrupt running process
-  dbg restart-frame [@fN]   Re-run frame from beginning
-
-BREAKPOINTS:
-  dbg break file:line [--condition expr] [--hit-count N] [--continue]
-  dbg break --pattern "regex":line
-  dbg break-rm <BP#|all>    Remove breakpoints
-  dbg break-ls              List breakpoints
-  dbg break-toggle <BP#|all>  Enable/disable breakpoints
-  dbg breakable file:line[-end] Valid breakpoint locations (break file:line:col)
-  dbg logpoint file:line "template \${var}" [--condition expr]
-  dbg catch [all|uncaught|caught|none|exit]   (exit: pause as the program exits, state alive; none clears both)
-  dbg break-fn <path|@ref|name> [--condition expr] [--log args] [--name]  Pause when a function is called
-  dbg break fn:<path> / dbg logpoint fn:<path> <args>   Same, in location form (JS)
-    (JS: --condition and --log run where the pause lands: the function's parameters/arguments/this, or args/this for wrapped natives)
-
-INSPECTION:
-  dbg state [-v|-s|-b|-c] [--depth N] [--lines N] [--frame @fN] [--all-scopes] [--compact] [--generated] [--width N]
-  dbg vars [name...] [--frame @fN] [--all-scopes] [--all]
-  dbg stack [--async-depth N] [--generated] [--filter <keyword>]
-  dbg eval <expr> [--frame @fN] [--await] [--out <file>] [--silent] [--timeout SECONDS] [--side-effect-free]  (works while running, global scope)
-  dbg props @ref [--own] [--depth N] [--private] [--internal]
-  dbg modules [--filter <pattern>]        (DAP only: list loaded libraries with symbol status)
-  dbg source [file:line[:col]] [--lines N] [--all] [--generated] [--width N]
-    (a search result's file:line:col pastes in as is)
-  dbg search "query" [--regex] [--case-sensitive] [--file id] [--width N]
-  (minified code: --width N shows N chars around the column/match; dbg sourcemap <script> --pretty formats the script)
-  dbg scripts [--filter pattern]
-  dbg console [--since N] [--level type] [--clear]
-  dbg exceptions [--since N]
-
-MUTATION:
-  dbg set <@ref|name> <value>   Change variable
-  dbg set-return <value>        Change return value (at return point)
-  dbg hotpatch <file> [--dry-run]  Live-edit code (no restart!)
-
-BLACKBOXING:
-  dbg blackbox <pattern...>     Skip stepping into matching scripts
-  dbg blackbox-ls               List current patterns
-  dbg blackbox-rm <pattern|all> Remove patterns
-
-SOURCE MAPS:
-  dbg sourcemap [file]          Show source map info
-  dbg sourcemap <script> --pretty    Show the script formatted; positions and breakpoints translate
-  dbg sourcemap <script> --map <file> Pair the script with a map file, re-read as it changes
-  dbg sourcemap --disable       Disable resolution globally
-
-DEBUG INFO (DAP only):
-  dbg path-map add <from> <to>  Remap DWARF/debug source paths
-  dbg path-map list             Show current remappings
-  dbg path-map clear            Remove all remappings
-  dbg symbols add <path>        Load debug symbols (dSYM)
-
-DIAGNOSTICS:
-  dbg logs [-f|--follow]        Show CDP protocol log
-  dbg logs --limit 100          Show last N entries (default: 50)
-  dbg logs --domain Debugger    Filter by CDP domain
-  dbg logs --clear              Clear the log file`);
+/** A usage line: the command's name stands out from its arguments */
+function paintUsage(usage: string, cc: Colorizer): string {
+	const space = usage.indexOf(" ");
+	if (space === -1) return cc(usage, "cyan");
+	return cc(usage.slice(0, space), "cyan") + usage.slice(space);
 }

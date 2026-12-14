@@ -3,7 +3,7 @@ import { defineCommand } from "../cli/command.ts";
 import { parseFileLineColumn } from "../cli/parse-target.ts";
 import { DaemonClient, daemonRequest } from "../daemon/client.ts";
 import { PENDING_NOTE } from "../formatter/breakpoint.ts";
-import { colorize, shouldEnableColor } from "../formatter/color.ts";
+import { colorize } from "../formatter/color.ts";
 import { formatLocation, shortPath } from "../formatter/path.ts";
 import { requestFunctionBreakpoint } from "./break-fn.ts";
 
@@ -11,6 +11,18 @@ defineCommand({
 	name: "break",
 	description: "Set breakpoint",
 	usage: "break <file>:<line> | fn:<function>",
+	notes: [
+		"Examples:",
+		"  dbg break src/handler.ts:42",
+		'  dbg break src/utils.ts:15 --condition "count > 10"',
+		"  dbg break src/loop.ts:8 --hit-count 100    pause the 100th time",
+		"  dbg break src/app.ts:19 --continue         set it and resume at once",
+		'  dbg break --pattern "handlers/.*\\.js":12   files by regex',
+		"  dbg break fn:service.ping                  when a function is called: same as dbg break-fn",
+		"",
+		"TypeScript: give the .ts path. Python attached over a port: give an absolute path.",
+		"dbg breakable <file>:<line> lists where a line can pause (file:line:col).",
+	],
 	category: "breakpoints",
 	positional: { kind: "joined", name: "target" },
 	flags: z.object({
@@ -80,7 +92,7 @@ defineCommand({
 		const hitCount = ctx.flags["hit-count"];
 		const logTemplate = ctx.flags.log;
 
-		const cc = colorize(shouldEnableColor(ctx.global.color));
+		const cc = colorize(ctx.global.color);
 
 		// If --log is provided, create a logpoint instead
 		if (logTemplate) {

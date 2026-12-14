@@ -72,9 +72,14 @@ describe("parseArgs", () => {
 		expect(args.positionals).toEqual(["--inspect", "app.js"]);
 	});
 
-	test("parses --help-agent", () => {
-		const args = parseArgs(["--help-agent"], config);
-		expect(args.global.helpAgent).toBe(true);
+	test("parses --no-color", () => {
+		const args = parseArgs(["state", "--no-color"], config);
+		expect(args.global.color).toBe(false);
+	});
+
+	test("--json output is never colored, unless asked", () => {
+		expect(parseArgs(["state", "--json"], config).global.color).toBe(false);
+		expect(parseArgs(["state", "--json", "--color"], config).global.color).toBe(true);
 	});
 
 	test("empty args", () => {

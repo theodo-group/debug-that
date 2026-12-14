@@ -6,6 +6,7 @@ defineCommand({
 	name: "set",
 	description: "Change variable value",
 	usage: "set <@ref|name> <value>",
+	notes: ["JS/TS only.   dbg set count 0    dbg set @v2 true"],
 	category: "mutation",
 	positional: { kind: "required", name: "varName", description: "@ref or variable name" },
 	flags: z.object({

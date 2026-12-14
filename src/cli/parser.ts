@@ -1,27 +1,13 @@
+import { shouldEnableColor } from "../formatter/color.ts";
 import type { ParserConfig } from "./command.ts";
-import { generateCommandHelp, printHelp, printHelpAgent } from "./help.ts";
+import { generateCommandHelp, generateHelp } from "./help.ts";
 import { registry } from "./registry.ts";
 import type { GlobalFlags, ParsedArgs } from "./types.ts";
 
-const GLOBAL_FLAGS = new Set([
-	"session",
-	"json",
-	"color",
-	"verbose",
-	"help-agent",
-	"help",
-	"version",
-]);
+const GLOBAL_FLAGS = new Set(["session", "json", "color", "verbose", "help", "version"]);
 
 // Hardcoded defaults — merged with derived config from defineCommand() schemas
-const DEFAULT_BOOLEAN_FLAGS = new Set([
-	"json",
-	"color",
-	"verbose",
-	"help-agent",
-	"help",
-	"version",
-]);
+const DEFAULT_BOOLEAN_FLAGS = new Set(["json", "color", "verbose", "help", "version"]);
 
 const DEFAULT_SHORT_MAP: Record<string, string> = {
 	V: "version",
@@ -203,9 +189,11 @@ export function parseArgs(argv: string[], config?: ParserConfig): ParsedArgs {
 	const global: GlobalFlags = {
 		session: typeof flags.session === "string" ? flags.session : "default",
 		json: flags.json === true,
-		color: flags.color === true,
+		// Decided here, once: commands only ever read the answer
+		color: shouldEnableColor(typeof flags.color === "boolean" ? flags.color : undefined, {
+			json: flags.json === true,
+		}),
 		verbose: flags.verbose === true,
-		helpAgent: flags["help-agent"] === true,
 		help: flags.help === true,
 		version: flags.version === true,
 	};
@@ -235,11 +223,6 @@ function reconstructToken(tok: Token): string {
 }
 
 export async function run(args: ParsedArgs): Promise<number> {
-	if (args.global.helpAgent) {
-		printHelpAgent();
-		return 0;
-	}
-
 	if (args.global.version) {
 		printVersion();
 		return 0;
@@ -253,8 +236,8 @@ export async function run(args: ParsedArgs): Promise<number> {
 				return 0;
 			}
 		}
-		printHelp();
-		return args.command ? 0 : 1;
+		console.log(generateHelp({ color: args.global.color }));
+		return args.command || args.global.help ? 0 : 1;
 	}
 
 	const handler = registry.get(args.command);

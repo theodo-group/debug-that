@@ -2,7 +2,14 @@
 
 ## Unreleased
 
+### Changes
+
+- **`dbg --help` is the whole guide, and the skill is gone.** The help opens with how to debug (the loop, the `@refs`, a dozen examples) before the list of commands, and `dbg <command> --help` carries each command's examples and notes: what the `SKILL.md` said, in the CLI, at the version installed. Tell an agent to use `dbg` and it reads `dbg --help`; nothing is installed into the agent. `--help-agent` is removed, and so is the skill in this repository: a copy installed earlier with `npx skills add` no longer follows the CLI and can be deleted.
+- **Colors in a terminal.** Output is colored when a human reads it in a terminal, and plain through a pipe, in `--json`, and for an AI agent (Claude Code, Cursor, Codex, Copilot, opencode, Gemini CLI and any harness that sets `AI_AGENT`). `--color` and `--no-color` decide either way; `NO_COLOR`, `FORCE_COLOR` and `DBG_COLOR` are honored.
+
 ### Fixes
+
+- **`dbg --help` exits 0.** It exited 1, as `dbg` without a command does.
 
 - **`launch --brk` and `restart` always stop on the program's first line** (Node.js). Now and then, with breakpoints already set, Node.js reported its start stop inside its own module loader; dbg ran on from it, and the program went to its first breakpoint or to its end.
 - **Executables built by `bun build --compile` on Linux** are recognized as Bun again; they were launched as Node.js programs and exited before a debugger could connect.

@@ -1,13 +1,19 @@
 import { z } from "zod";
 import { defineCommand } from "../cli/command.ts";
 import { daemonRequest } from "../daemon/client.ts";
-import { shouldEnableColor } from "../formatter/color.ts";
+
 import { printState } from "./print-state.ts";
 
 defineCommand({
 	name: "state",
 	description: "Debug state snapshot",
 	usage: "state [-v|-s|-b|-c]",
+	notes: [
+		"After a step or a pause this is usually all the context needed: location, source, locals, stack.",
+		"  dbg state -c    source only        dbg state -v    locals only",
+		"  dbg state -s    stack only         dbg state -b    breakpoints only",
+		"--generated shows the compiled JavaScript instead of the source-mapped file.",
+	],
 	category: "inspection",
 	positional: { kind: "none" },
 	flags: z.object({
@@ -49,7 +55,7 @@ defineCommand({
 		}
 
 		printState(data, {
-			color: shouldEnableColor(ctx.global.color),
+			color: ctx.global.color,
 			verbose: ctx.global.verbose,
 			width: ctx.flags.width,
 		});
