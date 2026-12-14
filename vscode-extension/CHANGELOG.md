@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.2.1
+## 0.2.2
 
-- The extension is now published by Theodo, as `theodo.debug-that`. `dbg install` (debug-that CLI 0.14.1 or later) installs it and removes the one published as `thomas-walter-theodo.debug-that`, which gets no more updates.
+- The extension is now published by Theodo, as `theodo.debug-that-ide` (the Marketplace does not give a name to a second publisher; 0.2.1 was not published). `dbg install` (debug-that CLI 0.14.1 or later) installs it and removes the one published as `thomas-walter-theodo.debug-that`, which gets no more updates.
 
 ## 0.2.0
 
