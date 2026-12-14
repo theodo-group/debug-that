@@ -1,0 +1,39 @@
+defaults [icon-size: large]
+agent = "AI agent\nClaude Code, Cursor, Codex…" [person, blue] @0,4
+human = "Human\nfollows and drives too" [person, blue] @0,20
+cli = "dbg CLI\none command, then exits" [green] @12,4 12x4
+editor = "VS Code · Cursor\ndebug-that extension" [green, icon: vscode] @12,20 12x4
+daemon = Daemon · one per session [rounded] {
+  session = "Debug session\nbreakpoints · @refs · state" [green] @32,4 13x4
+  bridge = "DAP bridge\nserves the session to editors" [green] @32,20 13x4
+  cdp = "CDP session\nV8 and JavaScriptCore dialects" [green] @52,4 14x4
+  dap = "DAP session\ndebug adapters" [green] @52,20 14x4
+  bridge -> session [from: top, to: bottom]
+  session -> cdp [from: right, to: left]
+  session -> dap [from: right 80%, to: left 20%]
+}
+js = JavaScript runtimes {
+  defaults [rounded: 14x3]
+  node = Node.js · tsx [red, icon: nodejs] @80,1
+  bun = Bun [red, icon: bun] @80,5
+  chrome = Chrome page (beta) [red, icon: chrome] @80,9
+}
+native = Through debug adapters {
+  defaults [rounded: 14x3]
+  python = Python · debugpy [red, icon: python] @80,17
+  lldb = "C · C++ · Rust · Swift" [red, icon: llvm] @80,21
+  java = Java [red, icon: java] @80,25
+}
+legend = Legend {
+  defaults [rounded: 10x2]
+  legend-people = Who debugs [blue] @12,28
+  legend-ours = debug-that [green] @24,28
+  legend-runtime = Debugged program [red] @36,28
+}
+agent -> cli: runs
+human -> editor: uses
+cli -> session: Unix socket [from: right, to: left]
+editor -> bridge: DAP [from: right, to: left]
+cli --> editor: dbg ide attach [from: bottom, to: top]
+cdp -> js: inspector WebSocket [from: right, to: left]
+dap -> native: adapter stdio [from: right, to: left]
