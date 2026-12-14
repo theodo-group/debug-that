@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { IdeTarget } from "./target.ts";
 
 /** The extension, as the Visual Studio Marketplace and Open VSX name it */
-export const EXTENSION_ID = "theodo.debug-that";
+export const EXTENSION_ID = "theodo.debug-that-ide";
 
 /**
  * The names the extension was published under before. An editor that still
