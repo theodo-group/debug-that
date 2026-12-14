@@ -2,8 +2,8 @@
   "name": "debug-that",
   "displayName": "debug-that: Debug with Your Agent",
   "description": "Debug the same program as your AI agent: its breakpoints show in your editor, your steps show in its debugger.",
-  "version": "0.2.0",
-  "publisher": "thomas-walter-theodo",
+  "version": "0.2.1",
+  "publisher": "theodo",
   "license": "MIT",
   "author": "Theodo Group",
   "repository": {

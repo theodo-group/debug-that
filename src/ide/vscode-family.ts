@@ -4,7 +4,14 @@ import { join } from "node:path";
 import type { IdeTarget } from "./target.ts";
 
 /** The extension, as the Visual Studio Marketplace and Open VSX name it */
-export const EXTENSION_ID = "thomas-walter-theodo.debug-that";
+export const EXTENSION_ID = "theodo.debug-that";
+
+/**
+ * The names the extension was published under before. An editor that still
+ * has one of them would run two debug-that extensions next to each other, so
+ * installing removes them, and uninstalling counts them as the extension.
+ */
+export const FORMER_EXTENSION_IDS = ["thomas-walter-theodo.debug-that"];
 
 /**
  * VS Code and the editors built from it. They take the same extension the
@@ -63,17 +70,32 @@ class VsCodeFamilyEditor implements IdeTarget {
 	}
 
 	async hasExtension(): Promise<boolean> {
-		const { exitCode, output } = await this.cli("--list-extensions");
-		return exitCode === 0 && output.split("\n").some((line) => line.trim() === EXTENSION_ID);
+		return (await this.installedIds()).length > 0;
 	}
 
 	async installExtension(): Promise<void> {
 		// --force: an older version is brought up to date instead of kept
 		this.check(await this.cli("--install-extension", EXTENSION_ID, "--force"));
+		// After, not before: if the install fails the editor keeps the one it had
+		for (const former of await this.installedIds(FORMER_EXTENSION_IDS)) {
+			this.check(await this.cli("--uninstall-extension", former));
+		}
 	}
 
 	async uninstallExtension(): Promise<void> {
-		this.check(await this.cli("--uninstall-extension", EXTENSION_ID));
+		for (const id of await this.installedIds()) {
+			this.check(await this.cli("--uninstall-extension", id));
+		}
+	}
+
+	/** Which of these names of the extension the editor has: by default any it ever had */
+	private async installedIds(
+		among: string[] = [EXTENSION_ID, ...FORMER_EXTENSION_IDS],
+	): Promise<string[]> {
+		const { exitCode, output } = await this.cli("--list-extensions");
+		if (exitCode !== 0) return [];
+		const installed = new Set(output.split("\n").map((line) => line.trim()));
+		return among.filter((id) => installed.has(id));
 	}
 
 	private check(result: { exitCode: number; output: string }): void {

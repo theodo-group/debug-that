@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.1
+
+### Changes
+
+- **The editor extension is published by Theodo**, as `theodo.debug-that` (it was `thomas-walter-theodo.debug-that`). `dbg install` installs it and removes the former one from the editor, so that two do not run side by side; `dbg uninstall` removes either. Needs the extension 0.2.1.
+
 ## 0.14.0
 
 ### New Features
