@@ -69,11 +69,13 @@ ln -s "$(command -v node)" "$tmp/node-and-bun/node"
 ln -s "$(command -v bun)" "$tmp/node-and-bun/bun"
 system=/usr/bin:/bin
 
-# --omit=optional: the platform package comes from its tarball, and npm is
-# not to look on the registry for the ones debug-that names
+# The platform package comes from its tarball. Once this version is published,
+# npm also installs the registry's copy inside debug-that, --omit=optional or
+# not: it goes, so that what runs is the binary built here.
 step "Install debug-that and debug-that-$platform with npm"
 npm install --global --prefix "$tmp/full" --omit=optional --no-audit --no-fund --loglevel=error \
 	"$main_tgz" "$platform_tgz"
+rm -rf "$tmp/full/lib/node_modules/debug-that/node_modules"
 bunless=$tmp/full/bin:$tmp/node-only:$system
 if env PATH="$bunless" sh -c 'command -v bun' >/dev/null 2>&1; then
 	fail "bun is still on the PATH meant to have none: $bunless"
@@ -103,7 +105,8 @@ expect "dbg $version" "$tmp/nested/bin:$tmp/node-only:$system" dbg --version
 
 step "No binary installed, bun on the PATH: the bundle"
 npm install --global --prefix "$tmp/bundle" --omit=optional --no-audit --no-fund --loglevel=error "$main_tgz"
-if [ -e "$tmp/bundle/lib/node_modules/debug-that-$platform" ]; then
+rm -rf "$tmp/bundle/lib/node_modules/debug-that/node_modules"
+if [ -n "$(find "$tmp/bundle/lib/node_modules" -name "debug-that-$platform" -print -quit)" ]; then
 	fail "debug-that-$platform got installed, this would not test the fallback"
 fi
 expect "dbg $version" "$tmp/bundle/bin:$tmp/node-and-bun:$system" dbg --version
