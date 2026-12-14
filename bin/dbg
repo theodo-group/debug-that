@@ -1,0 +1,51 @@
+#!/bin/sh
+# Starts dbg: the binary built for this platform, which npm installs as the
+# optional dependency debug-that-<os>-<arch>, or else the bundle with Bun.
+# Plain sh on purpose: neither Node.js nor Bun is assumed to be installed.
+
+# npm, pnpm and bun link this file from a bin directory: follow the links
+# back to the package
+self=$0
+while [ -L "$self" ]; do
+	link=$(readlink "$self")
+	case $link in
+		/*) self=$link ;;
+		*) self=$(dirname "$self")/$link ;;
+	esac
+done
+pkg=$(cd -P "$(dirname "$self")/.." && pwd) || exit 1
+
+case $(uname -s) in
+	Darwin) os=darwin ;;
+	Linux) os=linux ;;
+	*) os= ;;
+esac
+case $(uname -m) in
+	arm64 | aarch64) arch=arm64 ;;
+	x86_64 | amd64) arch=x64 ;;
+	*) arch= ;;
+esac
+
+if [ -n "$os" ] && [ -n "$arch" ]; then
+	# Nested (npm), or next to this package (hoisted, pnpm, global installs)
+	for dir in "$pkg/node_modules" "$pkg/.."; do
+		binary=$dir/debug-that-$os-$arch/bin/dbg
+		if [ -x "$binary" ]; then
+			exec "$binary" "$@"
+		fi
+	done
+fi
+
+if command -v bun >/dev/null 2>&1; then
+	exec bun "$pkg/dist/main.js" "$@"
+fi
+
+if [ -n "$os" ] && [ -n "$arch" ]; then
+	echo "dbg: the package debug-that-$os-$arch, which holds the dbg binary for this platform, is not installed." >&2
+	echo "Reinstall debug-that with optional dependencies (no --no-optional / --omit=optional)," >&2
+else
+	echo "dbg: no binary is built for $(uname -s) $(uname -m)." >&2
+	echo "Binaries exist for macOS and Linux (glibc), on arm64 and x64;" >&2
+fi
+echo "or install Bun (https://bun.sh), which dbg then runs on." >&2
+exit 1
