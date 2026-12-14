@@ -19,6 +19,12 @@ The package is `debug-that`; the command it installs is `dbg` (`debug-that` runs
 
 ## Debug together, in your editor
 
+<p align="center">
+  <img src="docs/demo-editor.gif" alt="Claude Code sets breakpoints inside SQLite's C code with dbg; the developer steps through them in VS Code and finds the bug" />
+</p>
+
+*An id comes back wrong from SQLite. Claude rebuilds the driver with debug symbols and breaks inside SQLite's C code; you step in VS Code, see the value read as a double, and say what to fix. ([How it was recorded](demo/sqlite-native/RECORDING.md))*
+
 With the extension, an editor window open on your project joins the agent's debug session by itself. You see the line it is paused on, its variables and its breakpoints; your own breakpoints and steps are the agent's to see. One session, one program, four hands.
 
 A **Follow agent** switch in the status bar turns this off; `dbg ide attach` lets the agent bring your editor in when it is off. More in the [extension's README](vscode-extension/README.md).

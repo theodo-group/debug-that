@@ -1,0 +1,1 @@
+{ "compilerOptions": { "module": "nodenext", "target": "esnext", "allowImportingTsExtensions": true, "noEmit": true }, "include": ["*.ts"] }
