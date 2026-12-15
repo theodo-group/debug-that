@@ -35,7 +35,7 @@ bun run test:binary  # Install this machine's binary as npm would, run it withou
 
 `npm install -g debug-that` works without Bun: `debug-that` holds a `sh` launcher (`bin/dbg`) and lists one package per platform (`debug-that-darwin-arm64`, `debug-that-darwin-x64`, `debug-that-linux-x64`, `debug-that-linux-arm64`) as optional dependencies, each holding the binary `bun build --compile` makes for it. The launcher starts the installed one, or the bundle with Bun when there is none.
 
-`build.ts` generates all five packages under `npm/` (git-ignored), and `.github/workflows/publish-cli.yml` publishes them from there on a `v<version>` tag. The root `package.json` is not what gets published: it does not list the platform packages, so that `bun install` in a checkout does not download them.
+`build.ts` generates all five packages under `npm/` (git-ignored), and `.github/workflows/publish-cli.yml` publishes them from there on a `v<version>` tag, then creates the GitHub release with that version's section of `CHANGELOG.md` as its notes. The root `package.json` is not what gets published: it does not list the platform packages, so that `bun install` in a checkout does not download them.
 
 ## Project Structure
 
