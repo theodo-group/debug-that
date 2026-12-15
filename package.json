@@ -38,7 +38,6 @@
     "test:binary": "sh scripts/smoke-binary.sh",
     "prepublishOnly": "echo 'Publish from npm/, not from the root: bun run build:binaries, then see .github/workflows/publish-cli.yml' >&2; exit 1",
     "test": "bun test",
-    "test:stress": "bun scripts/stress-tests.ts",
     "lint": "biome check .",
     "format": "biome check --write .",
     "typecheck": "tsc --noEmit -p tsconfig.check.json",

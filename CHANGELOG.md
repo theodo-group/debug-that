@@ -5,7 +5,7 @@
 ### Changes
 
 - **The editor extension is published by Theodo**, as `theodo.debug-that-ide` (it was `thomas-walter-theodo.debug-that`). `dbg install` installs it and removes the former one from the editor, so that two do not run side by side; `dbg uninstall` removes either. Needs the extension 0.2.2.
-- **`dbg install` reaches VS Code only for now.** Cursor, Windsurf and VSCodium install from Open VSX, where the extension is not published yet; the README says so.
+- **`dbg install` reaches Cursor, Windsurf and VSCodium too.** They install the extension from Open VSX, where it was published after this release came out; no new version of dbg is needed.
 
 ## 0.14.0
 

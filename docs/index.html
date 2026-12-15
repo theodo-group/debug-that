@@ -627,9 +627,7 @@ footer {
       <a href="#runtimes" class="hide-mobile">Runtimes</a>
       <a href="#commands">Commands</a>
       <a href="#quickstart">Quick Start</a>
-      <a href="./slides/" class="hide-mobile">Slides</a>
-      <span class="nav-version">v0.2.1</span>
-      <a href="https://github.com/theodo-group/agent-dbg" target="_blank" rel="noopener" aria-label="GitHub">
+      <a href="https://github.com/theodo-group/debug-that" target="_blank" rel="noopener" aria-label="GitHub">
         <svg width="20" height="20" fill="currentColor" viewBox="0 0 24 24"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
       </a>
     </div>
@@ -663,7 +661,7 @@ footer {
     </div>
 
     <div class="cta-row animate delay-4">
-      <a href="https://github.com/theodo-group/agent-dbg" target="_blank" rel="noopener" class="btn btn-primary">
+      <a href="https://github.com/theodo-group/debug-that" target="_blank" rel="noopener" class="btn btn-primary">
         <svg width="16" height="16" fill="currentColor" viewBox="0 0 24 24"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
         GitHub
       </a>
@@ -706,7 +704,7 @@ footer {
       <div class="terminal-body"><span class="t-comment"># Launch and pause at entry</span>
 <span class="t-prompt">&gt;</span> <span class="t-cmd">dbg launch</span> <span class="t-flag">--brk</span> <span class="t-cmd">tsx</span> <span class="t-file">src/app.ts</span>
 <span class="t-output">Session "default" started (pid 70445)</span>
-<span class="t-output">Paused at <span class="t-file">./src/app.ts:0:1</span></span>
+<span class="t-output">Paused at <span class="t-file">./src/app.ts:1:1</span></span>
 
 <span class="t-comment"># Set a breakpoint</span>
 <span class="t-prompt">&gt;</span> <span class="t-cmd">dbg break</span> <span class="t-file">src/app.ts:19</span>
@@ -740,12 +738,30 @@ footer {
   </div>
 </section>
 
+<!-- Editor -->
+<section class="demo">
+  <div class="container">
+    <div class="section-label reveal">In your editor</div>
+    <h2 class="section-title reveal">Debug together</h2>
+    <p class="section-desc reveal">Run <code>dbg install</code> once. An editor window open on your project joins the agent's debug session on its own: one program, one set of breakpoints, the agent and you.</p>
+    <div class="demo-window reveal">
+      <div class="demo-titlebar">
+        <span class="demo-dot"></span>
+        <span class="demo-dot"></span>
+        <span class="demo-dot"></span>
+        <span class="demo-title">Claude Code + VS Code</span>
+      </div>
+      <img src="./demo-editor.gif" alt="Claude Code sets breakpoints inside SQLite's C code with dbg; the developer steps through them in VS Code and finds the bug" loading="lazy">
+    </div>
+  </div>
+</section>
+
 <!-- Features -->
 <section class="section" id="features">
   <div class="container">
     <div class="section-label reveal">Features</div>
     <h2 class="section-title reveal">Built for machines, useful for humans</h2>
-    <p class="section-desc reveal">Every design decision optimizes for token efficiency and programmatic consumption. No colors, no decorations — just structured data.</p>
+    <p class="section-desc reveal">The agent gets short, plain output it can act on. You get the same session in your editor.</p>
 
     <div class="features-grid reveal">
       <div class="feature-card">
@@ -756,17 +772,17 @@ footer {
       <div class="feature-card">
         <div class="feature-icon">&lt;</div>
         <h3>Token-Efficient</h3>
-        <p>No ANSI colors, no box drawing. Compact one-line-per-entity output. Every byte of output is meaningful data, not decoration.</p>
+        <p>Compact output, one entity per line, no box drawing. Plain for an agent or a pipe, colored when a human reads it in a terminal.</p>
       </div>
       <div class="feature-card">
         <div class="feature-icon">&gt;</div>
         <h3>Multi-Runtime</h3>
-        <p>Node.js, Bun, TypeScript, C/C++/Rust/Swift via LLDB. Auto-detects runtime from the launch command. One CLI for everything.</p>
+        <p>Node.js, Bun, Python, Java, C/C++/Rust/Swift via LLDB, and Chrome pages (beta). Auto-detects the runtime from the launch command.</p>
       </div>
       <div class="feature-card">
         <div class="feature-icon">~</div>
-        <h3>Daemon Architecture</h3>
-        <p>Persistent background sessions with stateless CLI commands. Launch once, inspect repeatedly. Sessions survive between agent turns.</p>
+        <h3>Debug Together</h3>
+        <p>With the extension, VS Code, Cursor or Windsurf joins the agent's session: you see the paused line, its variables and breakpoints, and can step yourself.</p>
       </div>
       <div class="feature-card">
         <div class="feature-icon">!</div>
@@ -849,7 +865,7 @@ footer {
 <section class="section" id="commands">
   <div class="container">
     <div class="section-label reveal">Commands</div>
-    <h2 class="section-title reveal">30+ commands, zero ambiguity</h2>
+    <h2 class="section-title reveal">40+ commands, zero ambiguity</h2>
     <p class="section-desc reveal">Each command does one thing. Every error suggests the next valid command.</p>
 
     <div class="terminal reveal" style="max-width: 720px;">
@@ -865,80 +881,102 @@ footer {
 <span class="t-output">Usage: dbg &lt;command&gt; [options]</span>
 
 <span class="t-comment">Session:</span>
-  <span class="t-cmd">launch</span> <span class="t-flag">[--brk]</span> <span class="t-file">&lt;command...&gt;</span>      <span class="t-output">Start + attach debugger</span>
-    <span class="t-flag">[--dsym &lt;path&gt;] [--source-map &lt;from&gt;:&lt;to&gt;]</span>
-  <span class="t-cmd">attach</span> <span class="t-file">&lt;pid|ws-url|port&gt;</span>         <span class="t-output">Attach to running process</span>
-  <span class="t-cmd">stop</span>                             <span class="t-output">Kill process + daemon</span>
-  <span class="t-cmd">sessions</span> <span class="t-flag">[--cleanup]</span>             <span class="t-output">List active sessions</span>
-  <span class="t-cmd">status</span>                           <span class="t-output">Session info</span>
+  <span class="t-cmd">launch</span> <span class="t-flag">[--brk]</span> <span class="t-flag">[--children]</span> <span class="t-file">&lt;command...&gt;</span>
+                                      <span class="t-output">Start + attach debugger</span>
+    <span class="t-flag">[--port N] [--timeout SECONDS] [--runtime RUNTIME]</span>
+  <span class="t-cmd">attach</span> <span class="t-file">&lt;pid|port|host:port|ws</span><span class="t-flag">-url</span><span class="t-file">&gt;</span>  <span class="t-output">Attach to running process</span>
+    <span class="t-flag">[--runtime RUNTIME] [--timeout SECONDS]</span>
+  <span class="t-cmd">stop</span>                                <span class="t-output">Kill process + daemon</span>
+  <span class="t-cmd">sessions</span> <span class="t-flag">[--cleanup]</span>                <span class="t-output">List active sessions</span>
+  <span class="t-cmd">status</span>                              <span class="t-output">Session info</span>
+  <span class="t-cmd">ide</span> <span class="t-flag">[status|attach]</span>                 <span class="t-output">The human's editor: which windows are open, and bring one into the session</span>
+  <span class="t-cmd">restart</span>                             <span class="t-output">Run the launched program again; breakpoints stay</span>
 
 <span class="t-comment">Execution (returns state automatically):</span>
-  <span class="t-cmd">continue</span>                         <span class="t-output">Resume execution</span>
-  <span class="t-cmd">step</span> <span class="t-flag">[over|into|out]</span>             <span class="t-output">Step one statement</span>
-  <span class="t-cmd">run-to</span> <span class="t-file">&lt;file&gt;:&lt;line&gt;</span>             <span class="t-output">Continue to location</span>
-  <span class="t-cmd">pause</span>                            <span class="t-output">Interrupt running process</span>
-  <span class="t-cmd">restart-frame</span> <span class="t-ref">[@fN]</span>              <span class="t-output">Re-execute frame from beginning</span>
+  <span class="t-cmd">continue</span>                            <span class="t-output">Resume execution</span>
+    <span class="t-flag">[--wait SECONDS]</span>
+  <span class="t-cmd">step</span> <span class="t-flag">[over|into|out]</span>                <span class="t-output">Step one statement</span>
+    <span class="t-flag">[--wait SECONDS]</span>
+  <span class="t-cmd">run-to</span> <span class="t-file">&lt;file&gt;:&lt;line&gt;</span>                <span class="t-output">Continue to location</span>
+  <span class="t-cmd">pause</span>                               <span class="t-output">Interrupt running process</span>
+  <span class="t-cmd">restart-frame</span> <span class="t-flag">[@fN]</span>                 <span class="t-output">Re-execute frame from beginning</span>
 
 <span class="t-comment">Inspection:</span>
-  <span class="t-cmd">state</span> <span class="t-flag">[-v|-s|-b|-c]</span>              <span class="t-output">Debug state snapshot</span>
-    <span class="t-flag">[--depth N] [--lines N] [--frame @fN] [--all-scopes] [--compact] [--generated]</span>
-  <span class="t-cmd">vars</span> <span class="t-flag">[name...]</span>                   <span class="t-output">Show local variables</span>
-    <span class="t-flag">[--frame @fN] [--all-scopes]</span>
-  <span class="t-cmd">stack</span> <span class="t-flag">[--async-depth N]</span>          <span class="t-output">Show call stack</span>
+  <span class="t-cmd">state</span> <span class="t-flag">[-v|-s|-b|-c]</span>                 <span class="t-output">Debug state snapshot</span>
+    <span class="t-flag">[--compact] [--all-scopes] [--depth N] [--lines N] [--frame @fN] [--generated] [--width N]</span>
+  <span class="t-cmd">vars</span> <span class="t-flag">[name...]</span>                      <span class="t-output">Show local variables</span>
+    <span class="t-flag">[--frame @fN] [--all-scopes] [--all]</span>
+  <span class="t-cmd">stack</span> <span class="t-flag">[--async-depth N]</span>             <span class="t-output">Show call stack</span>
     <span class="t-flag">[--generated] [--filter &lt;keyword&gt;]</span>
-  <span class="t-cmd">eval</span> <span class="t-str">&lt;expression&gt;</span>                <span class="t-output">Evaluate expression</span>
-    <span class="t-flag">[--frame @fN] [--silent] [--timeout MS] [--side-effect-free]</span>
-  <span class="t-cmd">props</span> <span class="t-ref">&lt;@ref&gt;</span>                     <span class="t-output">Expand object properties</span>
+  <span class="t-cmd">eval</span> <span class="t-file">&lt;expression&gt;</span>                   <span class="t-output">Evaluate expression</span>
+    <span class="t-flag">[--frame @fN] [--timeout SECONDS] [--silent] [--side-effect-free] [--await] [--out &lt;path&gt;]</span>
+  <span class="t-cmd">props</span> <span class="t-file">&lt;@ref&gt;</span>                        <span class="t-output">Expand object properties</span>
     <span class="t-flag">[--own] [--depth N] [--private] [--internal]</span>
-  <span class="t-cmd">source</span> <span class="t-flag">[--lines N]</span>               <span class="t-output">Show source code</span>
-    <span class="t-flag">[--file &lt;path&gt;] [--all] [--generated]</span>
-  <span class="t-cmd">search</span> <span class="t-str">&lt;query&gt;</span>                   <span class="t-output">Search loaded scripts</span>
-    <span class="t-flag">[--regex] [--case-sensitive] [--file &lt;id&gt;]</span>
-  <span class="t-cmd">scripts</span> <span class="t-flag">[--filter &lt;pattern&gt;]</span>     <span class="t-output">List loaded scripts</span>
-  <span class="t-cmd">modules</span> <span class="t-flag">[--filter &lt;pattern&gt;]</span>     <span class="t-output">List loaded modules/libraries (DAP only)</span>
-  <span class="t-cmd">console</span> <span class="t-flag">[--since N] [--level]</span>    <span class="t-output">Console output</span>
+  <span class="t-cmd">source</span> <span class="t-flag">[&lt;file&gt;:&lt;line&gt;[:&lt;column&gt;]</span><span class="t-file">]</span> <span class="t-flag">[--lines N]</span> <span class="t-flag">[--width N]</span>
+                                      <span class="t-output">Show source code</span>
+    <span class="t-flag">[--file &lt;id&gt;] [--all] [--generated]</span>
+  <span class="t-cmd">search</span> <span class="t-file">&lt;query&gt;</span>                      <span class="t-output">Search loaded scripts</span>
+    <span class="t-flag">[--regex] [--case-sensitive] [--file &lt;id&gt;] [--width N]</span>
+  <span class="t-cmd">scripts</span> <span class="t-flag">[--filter &lt;pattern&gt;]</span>        <span class="t-output">List loaded scripts</span>
+  <span class="t-cmd">modules</span> <span class="t-flag">[--filter &lt;pattern&gt;]</span>        <span class="t-output">List loaded modules/libraries (DAP only)</span>
+  <span class="t-cmd">console</span> <span class="t-flag">[--since N]</span> <span class="t-flag">[--level]</span>       <span class="t-output">Console output</span>
     <span class="t-flag">[--clear]</span>
-  <span class="t-cmd">exceptions</span> <span class="t-flag">[--since N]</span>           <span class="t-output">Captured exceptions</span>
+  <span class="t-cmd">exceptions</span> <span class="t-flag">[--since N]</span>              <span class="t-output">Captured exceptions</span>
 
 <span class="t-comment">Breakpoints:</span>
-  <span class="t-cmd">break</span> <span class="t-file">&lt;file&gt;:&lt;line&gt;</span>              <span class="t-output">Set breakpoint</span>
-    <span class="t-flag">[--condition &lt;expr&gt;] [--hit-count &lt;n&gt;] [--continue] [--pattern &lt;regex&gt;:&lt;line&gt;]</span>
-  <span class="t-cmd">break-rm</span> <span class="t-ref">&lt;BP#|all&gt;</span>               <span class="t-output">Remove breakpoint</span>
-  <span class="t-cmd">break-ls</span>                         <span class="t-output">List breakpoints</span>
-  <span class="t-cmd">break-toggle</span> <span class="t-ref">&lt;BP#|all&gt;</span>           <span class="t-output">Enable/disable breakpoints</span>
-  <span class="t-cmd">breakable</span> <span class="t-file">&lt;file&gt;:&lt;start&gt;-&lt;end&gt;</span>   <span class="t-output">List valid breakpoint locations</span>
-  <span class="t-cmd">logpoint</span> <span class="t-file">&lt;file&gt;:&lt;line&gt;</span> <span class="t-str">&lt;tpl&gt;</span>     <span class="t-output">Set logpoint</span>
-    <span class="t-flag">[--condition &lt;expr&gt;]</span>
-  <span class="t-cmd">catch</span> <span class="t-flag">[all|uncaught|caught|none]</span> <span class="t-output">Pause on exceptions</span>
+  <span class="t-cmd">break-fn</span> <span class="t-file">&lt;path|@ref|name&gt;</span> <span class="t-flag">[--condition expr]</span> <span class="t-flag">[--log args]</span> <span class="t-flag">[--name]</span>
+                                      <span class="t-output">Break when a function is called</span>
+    <span class="t-flag">[--hit-count HIT_COUNT]</span>
+  <span class="t-cmd">break</span> <span class="t-file">&lt;file&gt;:&lt;line&gt; | fn:&lt;function&gt;</span>
+                                      <span class="t-output">Set breakpoint</span>
+    <span class="t-flag">[--pattern &lt;pattern&gt;] [--condition &lt;expr&gt;] [--hit-count N] [--log &lt;tpl&gt;] [--continue]</span>
+  <span class="t-cmd">break-rm</span> <span class="t-file">&lt;BP#|all&gt;</span>                  <span class="t-output">Remove breakpoint</span>
+  <span class="t-cmd">break-ls</span>                            <span class="t-output">List breakpoints</span>
+  <span class="t-cmd">break-toggle</span> <span class="t-file">&lt;BP#|all&gt;</span>              <span class="t-output">Enable/disable breakpoints</span>
+  <span class="t-cmd">breakable</span> <span class="t-file">&lt;file&gt;:&lt;line&gt; | &lt;file&gt;:&lt;start&gt;-&lt;end&gt;</span>
+                                      <span class="t-output">List valid breakpoint locations</span>
+  <span class="t-cmd">logpoint</span> <span class="t-file">&lt;file&gt;:&lt;line&gt; | fn:&lt;function&gt; &lt;tpl&gt;</span>
+                                      <span class="t-output">Set logpoint</span>
+    <span class="t-flag">[--condition &lt;expr&gt;] [--max-emissions N]</span>
+  <span class="t-cmd">catch</span> <span class="t-flag">[all|uncaught|caught|none|exit]</span>
+                                      <span class="t-output">Pause on exceptions, or as the program exits</span>
 
 <span class="t-comment">Mutation:</span>
-  <span class="t-cmd">set</span> <span class="t-ref">&lt;@ref|name&gt;</span> <span class="t-str">&lt;value&gt;</span>          <span class="t-output">Change variable value</span>
-  <span class="t-cmd">set-return</span> <span class="t-str">&lt;value&gt;</span>               <span class="t-output">Change return value (at return point)</span>
-  <span class="t-cmd">hotpatch</span> <span class="t-file">&lt;file&gt;</span> <span class="t-flag">[--dry-run]</span>      <span class="t-output">Live-edit script source</span>
+  <span class="t-cmd">set</span> <span class="t-file">&lt;@ref|name&gt; &lt;value&gt;</span>             <span class="t-output">Change variable value</span>
+    <span class="t-flag">[--frame @fN]</span>
+  <span class="t-cmd">set-return</span> <span class="t-file">&lt;value&gt;</span>                  <span class="t-output">Change return value (at return point)</span>
+  <span class="t-cmd">hotpatch</span> <span class="t-file">&lt;file&gt;</span> <span class="t-flag">[--dry-run]</span>         <span class="t-output">Live-edit script source</span>
 
 <span class="t-comment">Blackboxing:</span>
-  <span class="t-cmd">blackbox</span> <span class="t-file">&lt;pattern...&gt;</span>            <span class="t-output">Skip stepping into matching scripts</span>
-  <span class="t-cmd">blackbox-ls</span>                      <span class="t-output">List current patterns</span>
-  <span class="t-cmd">blackbox-rm</span> <span class="t-file">&lt;pattern|all&gt;</span>        <span class="t-output">Remove patterns</span>
+  <span class="t-cmd">blackbox</span> <span class="t-file">&lt;pattern...&gt;</span>               <span class="t-output">Skip stepping into matching scripts</span>
+  <span class="t-cmd">blackbox-ls</span>                         <span class="t-output">List current patterns</span>
+  <span class="t-cmd">blackbox-rm</span> <span class="t-file">&lt;pattern|all&gt;</span>           <span class="t-output">Remove patterns</span>
 
 <span class="t-comment">Source Maps:</span>
-  <span class="t-cmd">sourcemap</span> <span class="t-flag">[file]</span>                 <span class="t-output">Show source map info</span>
-  <span class="t-cmd">sourcemap</span> <span class="t-flag">--disable</span>              <span class="t-output">Disable resolution globally</span>
+  <span class="t-cmd">sourcemap</span> <span class="t-flag">[script]</span> <span class="t-flag">[--map &lt;file&gt;]</span> <span class="t-flag">[--pretty]</span>
+                                      <span class="t-output">Show source map info</span>
+    <span class="t-flag">[--disable]</span>
+
+<span class="t-comment">Debug Info (DAP only):</span>
+  <span class="t-cmd">path-map</span> <span class="t-file">&lt;add|list|clear&gt;</span> <span class="t-flag">[args]</span>    <span class="t-output">Remap debug info source paths</span>
+  <span class="t-cmd">symbols</span> <span class="t-file">add &lt;path&gt;</span>                  <span class="t-output">Load debug symbols (dSYM)</span>
 
 <span class="t-comment">Setup:</span>
-  <span class="t-cmd">install</span> <span class="t-file">&lt;adapter&gt;</span>                <span class="t-output">Download managed adapter binary</span>
-  <span class="t-cmd">install</span> <span class="t-flag">--list</span>                   <span class="t-output">Show installed adapters</span>
+  <span class="t-cmd">install</span> <span class="t-flag">[editor|adapter]</span>            <span class="t-output">Add the extension to your editors; or one editor, or a debug adapter</span>
+    <span class="t-flag">[--list]</span>
+  <span class="t-cmd">uninstall</span> <span class="t-flag">[editor]</span>                  <span class="t-output">Remove what dbg installed: editor extensions, debug adapters, running sessions</span>
 
 <span class="t-comment">Diagnostics:</span>
-  <span class="t-cmd">logs</span> <span class="t-flag">[-f|--follow]</span>               <span class="t-output">Show CDP protocol log</span>
-    <span class="t-flag">[--limit N] [--domain &lt;name&gt;] [--clear]</span>
+  <span class="t-cmd">logs</span> <span class="t-flag">[-f|--follow]</span> <span class="t-flag">[--src cdp|dap|session|daemon]</span> <span class="t-flag">[--level debug]</span>
+                                      <span class="t-output">Show session log</span>
+    <span class="t-flag">[--limit N] [--clear]</span>
 
 <span class="t-comment">Global flags:</span>
-  <span class="t-flag">--session NAME</span>                   <span class="t-output">Target session (default: "default")</span>
-  <span class="t-flag">--json</span>                           <span class="t-output">JSON output</span>
-  <span class="t-flag">--color, --no-color</span>              <span class="t-output">Colors on or off (default: on in a terminal)</span>
-  <span class="t-flag">--help</span>                           <span class="t-output">Show this help</span>
-  <span class="t-flag">--version</span>                        <span class="t-output">Show version</span></div>
+  <span class="t-flag">--session NAME</span>                      <span class="t-output">Target session (default: "default")</span>
+  <span class="t-flag">--json</span>                              <span class="t-output">JSON output</span>
+  <span class="t-flag">--color, --no-color</span>                 <span class="t-output">Colors on or off (default: on in a terminal, off for a pipe or an agent)</span>
+  <span class="t-flag">--help</span>                              <span class="t-output">Show this help; after a command, that command's</span>
+  <span class="t-flag">--version</span>                           <span class="t-output">Show version</span></div>
     </div>
   </div>
 </section>
@@ -948,12 +986,13 @@ footer {
   <div class="container">
     <div class="section-label reveal">Architecture</div>
     <h2 class="section-title reveal">Daemon + adapter pattern</h2>
-    <p class="section-desc reveal">Stateless CLI talks to a persistent daemon over Unix sockets. The daemon manages sessions and delegates to runtime-specific protocol adapters.</p>
+    <p class="section-desc reveal">The agent's CLI and your editor talk to one daemon per session over Unix sockets. The daemon debugs the program through CDP or a debug adapter.</p>
 
     <div class="arch reveal">
       <!-- CLI -->
-      <div class="arch-row">
-        <div class="arch-node"><span>CLI</span><small>stateless commands</small></div>
+      <div class="arch-row" style="gap:0.5rem;">
+        <div class="arch-node"><span>CLI</span><small>the agent</small></div>
+        <div class="arch-node"><span>Editor</span><small>you, over DAP</small></div>
       </div>
       <div class="arch-connector">
         <div class="arch-line"></div>
@@ -973,19 +1012,19 @@ footer {
       <div class="arch-split">
         <!-- CDP Branch -->
         <div class="arch-branch">
-          <div class="arch-node blue"><span>DebugSession</span><small>CDP path (JavaScript)</small></div>
+          <div class="arch-node blue"><span>CdpSession</span><small>CDP path (JavaScript)</small></div>
           <div class="arch-connector">
             <div class="arch-line"></div>
             <div class="arch-arrow"></div>
           </div>
-          <div class="arch-node blue"><span>RuntimeAdapter</span><small>strategy pattern</small></div>
+          <div class="arch-node blue"><span>InspectorDialect</span><small>what differs per engine</small></div>
           <div class="arch-connector">
             <div class="arch-line"></div>
             <div class="arch-arrow"></div>
           </div>
           <div class="arch-row" style="gap:0.5rem;">
-            <div class="arch-node blue"><span>NodeAdapter</span><small>V8 / CDP</small></div>
-            <div class="arch-node purple"><span>BunAdapter</span><small>JSC / WebKit</small></div>
+            <div class="arch-node blue"><span>V8Dialect</span><small>Node.js, Chrome</small></div>
+            <div class="arch-node purple"><span>BunDialect</span><small>JSC / WebKit</small></div>
           </div>
           <div class="arch-connector">
             <div class="arch-line"></div>
@@ -1021,11 +1060,10 @@ footer {
 <footer>
   <div class="container">
     <div class="footer-links">
-      <a href="https://github.com/theodo-group/agent-dbg">GitHub</a>
+      <a href="https://github.com/theodo-group/debug-that">GitHub</a>
       <a href="https://www.npmjs.com/package/debug-that">npm</a>
-      <a href="./slides/">Slides</a>
-      <a href="https://github.com/theodo-group/agent-dbg/blob/main/LICENSE">MIT License</a>
-      <a href="https://github.com/theodo-group/agent-dbg/issues">Issues</a>
+      <a href="https://github.com/theodo-group/debug-that/blob/main/LICENSE">MIT License</a>
+      <a href="https://github.com/theodo-group/debug-that/issues">Issues</a>
     </div>
     <p class="footer-copy">Built by <a href="https://www.theodo.com" target="_blank" rel="noopener">Theodo Group</a></p>
   </div>
