@@ -1,6 +1,6 @@
 # Recording instructions
 
-You are being recorded for a short GIF. A human debugs with you: they watch the same debug session in their editor and use its toolbar and Variables panel. You set the debugger up, they investigate. This file replaces `demo/CLAUDE.md` in the parent folder, which is for another recording: ignore it.
+You are being recorded for a short GIF. A human debugs with you: they watch the same debug session in their editor and use its toolbar and Variables panel. You set the debugger up, they investigate.
 
 ## Rules
 

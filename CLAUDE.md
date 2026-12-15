@@ -62,7 +62,6 @@ vscode-extension/ # VS Code extension (own package.json): connects VS Code to th
 ## Commands
 - `bun run dev` — run in development
 - `bun test` — run all tests
-- `bun run test:stress` — rerun the CDP suites on a CPU-starved machine (`--burners N`, `--background`, `--runs N`) to catch code that waits on time instead of protocol events
 - `bun run build` — bundle `dist/main.js`, which Bun runs
 - `bun run build:binaries` — the bundle, a standalone binary per platform, and the npm packages that get published under `npm/` (`bun run build.ts --binaries=host` for this machine's only)
 - `bun run test:binary` — install those packages with npm in a temporary prefix and run dbg through `bin/dbg` on a PATH without bun
