@@ -4,7 +4,8 @@ import type { Subprocess } from "bun";
 import { MAX_STDERR_BUFFER } from "../constants.ts";
 
 export interface TransportHandlers {
-	onData: (chunk: string) => void;
+	/** Bytes as they were read: a chunk can end inside a character, so it is not text yet */
+	onData: (chunk: Uint8Array) => void;
 	onClose: () => void;
 }
 
@@ -72,12 +73,11 @@ export class StdioTransport implements DapTransport {
 
 	private async readLoop(): Promise<void> {
 		const reader = this.proc.stdout.getReader();
-		const decoder = new TextDecoder();
 		try {
 			while (true) {
 				const { done, value } = await reader.read();
 				if (done) break;
-				this.handlers?.onData(decoder.decode(value, { stream: true }));
+				this.handlers?.onData(value);
 			}
 		} catch {
 			// Stream closed or errored
@@ -121,7 +121,7 @@ export class TcpTransport implements DapTransport {
 	start(handlers: TransportHandlers): void {
 		this.handlers = handlers;
 		this.socket.on("data", (buf: Buffer) => {
-			this.handlers?.onData(buf.toString("utf-8"));
+			this.handlers?.onData(buf);
 		});
 		this.socket.on("close", () => this.markClosed());
 		this.socket.on("error", () => this.markClosed());
