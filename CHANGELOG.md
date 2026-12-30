@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- **LLDB: a breakpoint is reported after the program prints a non-ASCII character.** dbg measured the debug adapter's messages in characters where the protocol counts bytes, so a `✔` in the output could lose the messages after it: `continue --wait` timed out on a program that had stopped. Swift Testing prints such symbols in every run.
+
 ## 0.14.1
 
 ### Changes

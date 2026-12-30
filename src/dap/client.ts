@@ -15,6 +15,8 @@ import type { DapTransport } from "./transport.ts";
 // biome-ignore lint/suspicious/noExplicitAny: handler map stores heterogeneous typed handlers
 type AnyHandler = (...args: any[]) => void;
 
+const HEADER_END = Buffer.from("\r\n\r\n");
+
 interface PendingRequest {
 	command: string;
 	resolve: (body: unknown) => void;
@@ -69,7 +71,8 @@ export class DapClient {
 	private pending = new Map<number, PendingRequest>();
 	private listeners = new Map<string, Set<AnyHandler>>();
 	private isConnected = false;
-	private buffer = "";
+	/** Bytes, not text: Content-Length counts bytes */
+	private buffer: Buffer = Buffer.alloc(0);
 	private logger: Logger<"dap"> | null;
 
 	constructor(
@@ -202,35 +205,36 @@ export class DapClient {
 		this.transport.write(header + json);
 	}
 
-	private handleIncomingData(chunk: string): void {
-		this.buffer += chunk;
+	private handleIncomingData(chunk: Uint8Array): void {
+		this.buffer =
+			this.buffer.length === 0 ? Buffer.from(chunk) : Buffer.concat([this.buffer, chunk]);
 		this.processBuffer();
 	}
 
 	private processBuffer(): void {
 		while (true) {
 			// Look for Content-Length header
-			const headerEnd = this.buffer.indexOf("\r\n\r\n");
+			const headerEnd = this.buffer.indexOf(HEADER_END);
 			if (headerEnd === -1) return;
 
-			const header = this.buffer.slice(0, headerEnd);
+			const header = this.buffer.subarray(0, headerEnd).toString("ascii");
 			const match = /Content-Length:\s*(\d+)/i.exec(header);
 			if (!match?.[1]) {
 				// Malformed header; skip past it and log so we know something's off.
 				this.logger?.warn("malformed_header", { header: header.slice(0, 120) });
-				this.buffer = this.buffer.slice(headerEnd + 4);
+				this.buffer = this.buffer.subarray(headerEnd + HEADER_END.length);
 				continue;
 			}
 
 			const contentLength = parseInt(match[1], 10);
-			const bodyStart = headerEnd + 4;
+			const bodyStart = headerEnd + HEADER_END.length;
 			const bodyEnd = bodyStart + contentLength;
 
 			// Wait for complete body
 			if (this.buffer.length < bodyEnd) return;
 
-			const body = this.buffer.slice(bodyStart, bodyEnd);
-			this.buffer = this.buffer.slice(bodyEnd);
+			const body = this.buffer.subarray(bodyStart, bodyEnd).toString("utf-8");
+			this.buffer = this.buffer.subarray(bodyEnd);
 
 			this.handleMessage(body);
 		}
