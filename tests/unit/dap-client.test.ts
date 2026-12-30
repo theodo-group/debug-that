@@ -67,10 +67,12 @@ describe.each([
 		}
 	}
 
-	test.each(["v done", "✔ done", "é 🙂 done"])(
-		'"stopped" arrives after the program prints "%s"',
-		(output) => expectPrintedThenStopped([printThenStop(output)], output),
-	);
+	test.each([
+		"v done",
+		"✔ done",
+		"é 🙂 done",
+	])('"stopped" arrives after the program prints "%s"', (output) =>
+		expectPrintedThenStopped([printThenStop(output)], output));
 
 	test("a character split between two chunks arrives whole", () =>
 		expectPrintedThenStopped(splitInside(printThenStop("✔ done"), "✔"), "✔ done"));
